@@ -1,4 +1,5 @@
 const HttpError = require('../utils/httpError');
+const { ok, accepted, done } = require('../utils/respond');
 const { getModelForRole } = require('../utils/roles');
 const { issueCsrfToken } = require('../middlewares/csrf.middleware');
 const tokenService = require('../services/token.service');
@@ -12,15 +13,12 @@ const {
   consumeEmailToken,
 } = require('../services/auth.service');
 
-const GENERIC_EMAIL_RESPONSE = {
-  success: true,
-  message: 'Si los datos son válidos, recibirás un correo con las instrucciones.',
-};
+const GENERIC_EMAIL_MESSAGE = 'Si los datos son válidos, recibirás un correo con las instrucciones.';
 
 // GET /api/auth/csrf
 const getCsrfToken = (req, res) => {
   const csrfToken = issueCsrfToken(req, res);
-  res.status(200).json({ success: true, csrfToken });
+  ok(res, { csrfToken });
 };
 
 // POST /api/auth/refresh
@@ -60,7 +58,7 @@ const refresh = async (req, res) => {
     tokenVersion: account.tokenVersion,
   });
   tokenService.setAuthCookies(res, { accessToken, refreshToken: result.raw });
-  return res.status(200).json({ success: true });
+  return ok(res);
 };
 
 // POST /api/auth/logout
@@ -69,7 +67,7 @@ const logout = async (req, res) => {
   tokenService.clearAuthCookies(res);
   const csrfToken = issueCsrfToken(req, res, { rotate: true });
   if (revoked) audit(req, 'auth.logout', { actorId: revoked.user, actorRole: revoked.role });
-  res.status(200).json({ success: true, message: 'Sesión cerrada', csrfToken });
+  ok(res, { csrfToken }, { message: 'Sesión cerrada' });
 };
 
 // POST /api/auth/logout-all (protegido)
@@ -79,7 +77,7 @@ const logoutAll = async (req, res) => {
   tokenService.clearAuthCookies(res);
   const csrfToken = issueCsrfToken(req, res, { rotate: true });
   audit(req, 'auth.logout_all', { targetType: req.user.role, targetId: req.user.id });
-  res.status(200).json({ success: true, message: 'Se cerraron todas las sesiones', csrfToken });
+  ok(res, { csrfToken }, { message: 'Se cerraron todas las sesiones' });
 };
 
 // GET /api/auth/me (protegido)
@@ -87,7 +85,7 @@ const me = async (req, res) => {
   const Model = getModelForRole(req.user.role);
   const account = await Model.findById(req.user.id);
   if (!account) throw new HttpError(404, 'Cuenta no encontrada');
-  res.status(200).json({ success: true, role: req.user.role, user: account });
+  ok(res, { role: req.user.role, user: account });
 };
 
 // POST /api/auth/verify-email
@@ -103,7 +101,7 @@ const verifyEmail = async (req, res) => {
     targetType: tokenDoc.role,
     targetId: tokenDoc.user,
   });
-  res.status(200).json({ success: true, message: 'Correo verificado. Ya puedes iniciar sesión.' });
+  done(res, 'Correo verificado. Ya puedes iniciar sesión.');
 };
 
 // POST /api/auth/resend-verification
@@ -113,9 +111,9 @@ const resendVerification = async (req, res) => {
   const account = await Model.findOne({ email });
   if (account && !account.emailVerified) {
     const token = await createEmailToken(account, role, 'verify');
-    await mailService.sendVerificationEmail(account.email, account.name || account.companyName, token);
+    mailService.sendVerificationEmail(account.email, account.name || account.companyName, token);
   }
-  res.status(202).json(GENERIC_EMAIL_RESPONSE);
+  accepted(res, GENERIC_EMAIL_MESSAGE);
 };
 
 // POST /api/auth/forgot-password
@@ -125,10 +123,10 @@ const forgotPassword = async (req, res) => {
   const account = await Model.findOne({ email });
   if (account && !BLOCKED_STATUSES.includes(account.status)) {
     const token = await createEmailToken(account, role, 'reset');
-    await mailService.sendPasswordResetEmail(account.email, account.name || account.companyName, token);
+    mailService.sendPasswordResetEmail(account.email, account.name || account.companyName, token);
     audit(req, 'auth.password_reset_requested', { actorId: account._id, actorRole: role });
   }
-  res.status(202).json(GENERIC_EMAIL_RESPONSE);
+  accepted(res, GENERIC_EMAIL_MESSAGE);
 };
 
 // POST /api/auth/reset-password
@@ -152,7 +150,7 @@ const resetPassword = async (req, res) => {
   account.lockUntil = null;
   await account.save();
   await revokeSessions(Model, account._id);
-  await mailService.sendPasswordChangedEmail(account.email, account.name || account.companyName);
+  mailService.sendPasswordChangedEmail(account.email, account.name || account.companyName);
 
   audit(req, 'auth.password_reset', {
     actorId: account._id,
@@ -160,7 +158,7 @@ const resetPassword = async (req, res) => {
     targetType: tokenDoc.role,
     targetId: account._id,
   });
-  res.status(200).json({ success: true, message: 'Contraseña actualizada. Inicia sesión de nuevo.' });
+  done(res, 'Contraseña actualizada. Inicia sesión de nuevo.');
 };
 
 // POST /api/auth/change-password (protegido, exige la contraseña actual)
@@ -187,10 +185,10 @@ const changePassword = async (req, res) => {
   await account.save();
   await revokeSessions(Model, account._id);
   tokenService.clearAuthCookies(res);
-  await mailService.sendPasswordChangedEmail(account.email, account.name || account.companyName);
+  mailService.sendPasswordChangedEmail(account.email, account.name || account.companyName);
 
   audit(req, 'auth.password_change', { targetType: req.user.role, targetId: account._id });
-  res.status(200).json({ success: true, message: 'Contraseña actualizada. Inicia sesión de nuevo.' });
+  done(res, 'Contraseña actualizada. Inicia sesión de nuevo.');
 };
 
 module.exports = {

@@ -1,5 +1,5 @@
 const { STUDENT_EMAIL_DOMAINS } = require('../config/env');
-const { z, text, email, newPassword, optionalUrl, acceptPrivacyPolicy, pagination, objectId } = require('./common');
+const { z, text, email, newPassword, optionalUrl, acceptPrivacyPolicy } = require('./common');
 
 const institutionalEmail = email.refine((value) => {
   const domain = value.split('@')[1];
@@ -37,19 +37,4 @@ const updateProfileBody = z
   .partial()
   .refine((data) => Object.keys(data).length > 0, 'Debes enviar al menos un campo');
 
-const jobsQuery = z.strictObject({
-  location: text(100).optional(),
-  modality: z.enum(['Presencial', 'Remoto', 'Hibrido']).optional(),
-  contractType: z.enum(['Tiempo completo', 'Medio tiempo', 'Contrato temporal']).optional(),
-  salaryCurrency: z.enum(['COP', 'USD', 'EUR']).optional(),
-  ...pagination,
-});
-
-const paginationQuery = z.strictObject({ ...pagination });
-
-const applyBody = z.strictObject({
-  jobOfferId: objectId,
-  coverLetter: text(3000, 0).optional(),
-});
-
-module.exports = { registerBody, updateProfileBody, jobsQuery, paginationQuery, applyBody };
+module.exports = { registerBody, updateProfileBody };

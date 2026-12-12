@@ -44,6 +44,8 @@ const applicationSchema = new mongoose.Schema(
 // Un estudiante no puede aplicar dos veces a la misma oferta
 applicationSchema.index({ student: 1, jobOffer: 1 }, { unique: true });
 applicationSchema.index({ student: 1, createdAt: -1 });
+// Listado de postulantes por oferta (vista de la empresa) y conteos por estado
+applicationSchema.index({ jobOffer: 1, status: 1, createdAt: -1 });
 
 applicationSchema.set('toJSON', {
   transform: (doc, ret) => {

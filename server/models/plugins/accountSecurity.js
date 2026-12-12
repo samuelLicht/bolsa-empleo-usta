@@ -62,7 +62,7 @@ const accountSecurity = (schema) => {
     const updated = await Model.findByIdAndUpdate(
       this._id,
       { $inc: { failedLoginAttempts: 1 } },
-      { new: true, projection: { failedLoginAttempts: 1 } }
+      { returnDocument: 'after', projection: { failedLoginAttempts: 1 } }
     );
     const attempts = updated?.failedLoginAttempts || 0;
     if (attempts >= MAX_FAILED_ATTEMPTS) {

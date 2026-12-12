@@ -208,10 +208,16 @@ const accountSecurity = require('./plugins/accountSecurity');
  *       properties:
  *         success:
  *           type: boolean
- *         csrfToken:
- *           type: string
- *         company:
- *           $ref: '#/components/schemas/Company'
+ *         data:
+ *           type: object
+ *           properties:
+ *             csrfToken:
+ *               type: string
+ *             role:
+ *               type: string
+ *               example: company
+ *             user:
+ *               $ref: '#/components/schemas/Company'
  */
 const companySchema = new mongoose.Schema(
   {

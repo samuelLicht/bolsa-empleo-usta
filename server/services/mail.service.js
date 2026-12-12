@@ -33,18 +33,26 @@ ${body}
 Nunca te pediremos tu contraseña ni pagos por correo.</p>
 </body></html>`;
 
-const send = async ({ to, subject, text, html }) => {
+/**
+ * Envía el correo en segundo plano: quien llama no espera al servidor SMTP.
+ * Así la respuesta HTTP tarda lo mismo exista o no la cuenta (evita enumeración por tiempo)
+ * y un SMTP lento no bloquea las peticiones. Los fallos quedan en el log.
+ */
+const send = ({ to, subject, text, html }) => {
   const message = { from: config.MAIL_FROM, to, subject, text, html };
-  try {
-    await transporter.sendMail(message);
-    if (config.isTest) outbox.push(message);
-    if (useFakeTransport && !config.isProduction && !config.isTest) {
-      // Solo en desarrollo local: permite usar los enlaces sin servidor SMTP
-      logger.info({ to, subject, text }, 'Correo simulado (sin SMTP configurado)');
-    }
-  } catch (error) {
-    logger.error({ err: error.message, subject }, 'Error enviando correo');
-  }
+  // En pruebas el mensaje queda en la bandeja antes de responder (síncrono)
+  if (config.isTest) outbox.push(message);
+  transporter
+    .sendMail(message)
+    .then(() => {
+      if (useFakeTransport && !config.isProduction && !config.isTest) {
+        // Solo en desarrollo local: permite usar los enlaces sin servidor SMTP
+        logger.info({ to, subject, text }, 'Correo simulado (sin SMTP configurado)');
+      }
+    })
+    .catch((error) => {
+      logger.error({ err: error.message, subject }, 'Error enviando correo');
+    });
 };
 
 const link = (path, token) => `${config.FRONTEND_URL}${path}?token=${encodeURIComponent(token)}`;

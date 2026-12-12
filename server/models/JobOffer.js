@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 
+const JOB_OFFER_STATUSES = ['Activo', 'Inactivo', 'Cerrada'];
+
 /**
  * @swagger
  * components:
@@ -39,7 +41,8 @@ const mongoose = require('mongoose');
  *           example: COP
  *         status:
  *           type: string
- *           enum: [Activo, Inactivo]
+ *           enum: [Activo, Inactivo, Cerrada]
+ *           description: Cerrada es definitiva (la oferta se cerró y conserva sus postulaciones)
  *           example: Activo
  *         company:
  *           type: string
@@ -149,7 +152,8 @@ const jobOfferSchema = new mongoose.Schema(
       enum: ['COP', 'USD', 'EUR'],
       required: [true, 'La moneda del salario es obligatoria'],
     },
-    status: { type: String, enum: ['Activo', 'Inactivo'], default: 'Activo' },
+    // Cerrada es definitiva: reemplaza al borrado para conservar las postulaciones
+    status: { type: String, enum: JOB_OFFER_STATUSES, default: 'Activo' },
     // La empresa dueña se toma siempre del token, nunca del body
     company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', required: true, immutable: true },
   },
@@ -167,3 +171,4 @@ jobOfferSchema.set('toJSON', {
 });
 
 module.exports = mongoose.model('JobOffer', jobOfferSchema);
+module.exports.JOB_OFFER_STATUSES = JOB_OFFER_STATUSES;

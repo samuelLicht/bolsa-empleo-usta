@@ -124,10 +124,10 @@ describe('Control de acceso (BOLA / BFLA)', () => {
     const app = await Application.create({ student: owner._id, jobOffer: offer._id });
 
     const client = await h.loginAs('student', intruder.email);
-    expect((await client.delete(`/api/students/applications/${app._id}`)).status).toBe(404);
+    expect((await client.patch(`/api/applications/${app._id}/withdraw`)).status).toBe(404);
 
     const ownerClient = await h.loginAs('student', owner.email);
-    expect((await ownerClient.delete(`/api/students/applications/${app._id}`)).status).toBe(200);
+    expect((await ownerClient.patch(`/api/applications/${app._id}/withdraw`)).status).toBe(200);
     expect((await Application.findById(app._id)).status).toBe('Retirada');
   });
 });
@@ -154,24 +154,24 @@ describe('Lógica de negocio', () => {
     const inactive = await h.createJobOffer(company._id, { status: 'Inactivo' });
     const client = await h.loginAs('student', student.email);
 
-    expect((await client.post('/api/students/apply', { jobOfferId: String(inactive._id) })).status).toBe(400);
-    expect((await client.post('/api/students/apply', { jobOfferId: String(active._id) })).status).toBe(201);
-    expect((await client.post('/api/students/apply', { jobOfferId: String(active._id) })).status).toBe(409);
+    expect((await client.post('/api/applications', { jobOfferId: String(inactive._id) })).status).toBe(400);
+    expect((await client.post('/api/applications', { jobOfferId: String(active._id) })).status).toBe(201);
+    expect((await client.post('/api/applications', { jobOfferId: String(active._id) })).status).toBe(409);
   });
 
   test('los listados están paginados con un máximo de resultados', async () => {
     const student = await h.createStudent();
     const client = await h.loginAs('student', student.email);
-    expect((await client.get('/api/students/jobs?limit=1000')).status).toBe(400);
-    const res = await client.get('/api/students/jobs?limit=5');
+    expect((await client.get('/api/job-offers?limit=1000')).status).toBe(400);
+    const res = await client.get('/api/job-offers?limit=5');
     expect(res.status).toBe(200);
-    expect(res.body.limit).toBe(5);
+    expect(res.body.meta.limit).toBe(5);
   });
 
   test('el filtro de ubicación escapa expresiones regulares', async () => {
     const student = await h.createStudent();
     const client = await h.loginAs('student', student.email);
-    const res = await client.get(`/api/students/jobs?location=${encodeURIComponent('(a+)+$')}`);
+    const res = await client.get(`/api/job-offers?location=${encodeURIComponent('(a+)+$')}`);
     expect(res.status).toBe(200);
   });
 });
@@ -216,7 +216,7 @@ describe('Administración con MFA', () => {
 
     const step1 = await client.post('/api/admin/login', { email: admin.email, password: h.PASSWORD });
     expect(step1.status).toBe(200);
-    expect(step1.body.mfaRequired).toBe(true);
+    expect(step1.body.data.mfaRequired).toBe(true);
     expect(step1.headers['set-cookie'].some((c) => c.startsWith('access_token='))).toBe(false);
 
     // Sin MFA no hay acceso administrativo

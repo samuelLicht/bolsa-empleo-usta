@@ -88,6 +88,11 @@ router.post('/login/mfa', tokenLimiter, validate({ body: mfaBody }), admin.login
  *           type: string
  *           enum: [Pendiente, Aprobada, Rechazada, Suspendida]
  *       - in: query
+ *         name: emailVerified
+ *         schema:
+ *           type: string
+ *           enum: ['true', 'false']
+ *       - in: query
  *         name: page
  *         schema:
  *           type: integer
@@ -101,10 +106,17 @@ router.post('/login/mfa', tokenLimiter, validate({ body: mfaBody }), admin.login
  *         description: Lista de empresas
  * /api/admin/companies/pending:
  *   get:
- *     summary: Listar empresas pendientes de aprobación (paginado)
+ *     summary: Listar empresas pendientes de aprobación (paginado; por defecto solo con correo verificado)
  *     tags: [Admin]
  *     security:
  *       - cookieAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: emailVerified
+ *         schema:
+ *           type: string
+ *           enum: ['true', 'false']
+ *           default: 'true'
  *     responses:
  *       200:
  *         description: Lista de empresas pendientes
@@ -131,7 +143,7 @@ router.get('/companies/pending', ...onlyAdmins, validate({ query: companiesQuery
  *       200:
  *         description: Empresa aprobada
  *       409:
- *         description: Transición de estado no permitida
+ *         description: Transición de estado no permitida o correo de la empresa sin verificar
  * /api/admin/companies/{id}/reject:
  *   put:
  *     summary: Rechazar una empresa pendiente

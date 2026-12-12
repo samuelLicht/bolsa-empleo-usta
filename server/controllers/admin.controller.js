@@ -5,6 +5,7 @@ const Company = require('../models/Company');
 const Student = require('../models/Student');
 const JobOffer = require('../models/JobOffer');
 const HttpError = require('../utils/httpError');
+const { ok, paginated } = require('../utils/respond');
 const config = require('../config/env');
 const { decrypt } = require('../utils/crypto');
 const tokenService = require('../services/token.service');
@@ -35,11 +36,7 @@ const login = async (req, res) => {
 
   const mfaToken = tokenService.signMfaToken({ id: admin._id, tokenVersion: admin.tokenVersion });
   res.cookie(MFA_COOKIE, mfaToken, { ...mfaCookieOptions, maxAge: 5 * 60 * 1000 });
-  res.status(200).json({
-    success: true,
-    mfaRequired: true,
-    message: 'Ingresa el código de tu aplicación autenticadora',
-  });
+  ok(res, { mfaRequired: true }, { message: 'Ingresa el código de tu aplicación autenticadora' });
 };
 
 // POST /api/admin/login/mfa (paso 2: código TOTP)
@@ -90,13 +87,16 @@ const loginMfa = async (req, res) => {
   await admin.registerSuccessfulLogin();
   res.clearCookie(MFA_COOKIE, mfaCookieOptions);
   const csrfToken = await startSession(req, res, admin, 'admin');
-  res.status(200).json({ success: true, csrfToken, admin });
+  ok(res, { csrfToken, role: 'admin', user: admin });
 };
 
-// GET /api/admin/companies?status=Pendiente&page=1&limit=20
+// GET /api/admin/companies?status=Pendiente&emailVerified=true&page=1&limit=20
 const listCompanies = async (req, res) => {
-  const { status, page, limit } = req.validated.query;
-  const filter = status ? { status } : {};
+  const { status, emailVerified, page, limit } = req.validated.query;
+  const filter = {
+    ...(status ? { status } : {}),
+    ...(emailVerified !== undefined ? { emailVerified } : {}),
+  };
 
   const [companies, total] = await Promise.all([
     Company.find(filter)
@@ -105,13 +105,15 @@ const listCompanies = async (req, res) => {
       .limit(limit),
     Company.countDocuments(filter),
   ]);
-  audit(req, 'admin.companies_list', { metadata: { status, page, limit } });
-  res.status(200).json({ success: true, total, page, limit, companies });
+  audit(req, 'admin.companies_list', { metadata: { status, emailVerified, page, limit } });
+  paginated(res, companies, { page, limit, total });
 };
 
 // GET /api/admin/companies/pending (compatibilidad con la ruta anterior)
+// Por defecto solo las que ya verificaron el correo: son las únicas que se pueden aprobar
 const getPendingCompanies = (req, res) => {
-  req.validated.query = { ...req.validated.query, status: 'Pendiente' };
+  const { emailVerified = true } = req.validated.query;
+  req.validated.query = { ...req.validated.query, status: 'Pendiente', emailVerified };
   return listCompanies(req, res);
 };
 
@@ -123,8 +125,11 @@ const changeCompanyStatus = ({ to, from, action }) => async (req, res) => {
   const { id } = req.params;
   const reason = req.body?.reason || null;
 
+  // Solo se aprueban empresas que demostraron la titularidad del correo
+  const requireVerifiedEmail = to === 'Aprobada';
+
   const company = await Company.findOneAndUpdate(
-    { _id: id, status: mongoose.trusted({ $in: from }) },
+    { _id: id, status: mongoose.trusted({ $in: from }), ...(requireVerifiedEmail ? { emailVerified: true } : {}) },
     {
       status: to,
       isVerified: to === 'Aprobada',
@@ -132,12 +137,21 @@ const changeCompanyStatus = ({ to, from, action }) => async (req, res) => {
       reviewedAt: new Date(),
       rejectionReason: to === 'Aprobada' ? null : reason,
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!company) {
-    const current = await Company.findById(id).select('status').lean();
+    const current = await Company.findById(id).select('status emailVerified').lean();
     if (!current) throw new HttpError(404, 'Empresa no encontrada');
+    if (requireVerifiedEmail && !current.emailVerified && from.includes(current.status)) {
+      audit(req, action, {
+        result: 'failure',
+        targetType: 'company',
+        targetId: id,
+        metadata: { reason: 'email_not_verified', to },
+      });
+      throw new HttpError(409, 'La empresa aún no ha verificado su correo');
+    }
     audit(req, action, {
       result: 'failure',
       targetType: 'company',
@@ -152,9 +166,9 @@ const changeCompanyStatus = ({ to, from, action }) => async (req, res) => {
     await JobOffer.updateMany({ company: company._id, status: 'Activo' }, { status: 'Inactivo' });
   }
 
-  await mailService.sendCompanyStatusEmail(company.email, company.companyName, to, reason);
+  mailService.sendCompanyStatusEmail(company.email, company.companyName, to, reason);
   audit(req, action, { targetType: 'company', targetId: company._id, metadata: { to, reason } });
-  res.status(200).json({ success: true, company });
+  ok(res, company);
 };
 
 const approveCompany = changeCompanyStatus({
@@ -178,11 +192,11 @@ const suspendCompany = changeCompanyStatus({
 // PUT /api/admin/students/:id/suspend y /reactivate
 const setStudentStatus = (to, action) => async (req, res) => {
   const { id } = req.params;
-  const student = await Student.findByIdAndUpdate(id, { status: to }, { new: true });
+  const student = await Student.findByIdAndUpdate(id, { status: to }, { returnDocument: 'after' });
   if (!student) throw new HttpError(404, 'Estudiante no encontrado');
   if (to === 'Suspendido') await revokeSessions(Student, student._id);
   audit(req, action, { targetType: 'student', targetId: student._id, metadata: { reason: req.body?.reason } });
-  res.status(200).json({ success: true, student });
+  ok(res, student);
 };
 
 const suspendStudent = setStudentStatus('Suspendido', 'admin.student_suspend');

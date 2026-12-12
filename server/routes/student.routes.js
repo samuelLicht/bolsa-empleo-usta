@@ -7,7 +7,12 @@ const { validate } = require('../middlewares/validate.middleware');
 const { loginLimiter, loginIpLimiter, registerLimiter } = require('../middlewares/rateLimit.middleware');
 const { loginBody } = require('../validators/auth.schemas');
 const { idParams } = require('../validators/common');
+const { deprecated } = require('../middlewares/deprecation.middleware');
+const { listActiveJobOffers } = require('../controllers/jobOffer.controller');
+const { applyToJob, listMyApplications, withdrawApplication } = require('../controllers/application.controller');
 const schemas = require('../validators/student.schemas');
+const jobOfferSchemas = require('../validators/jobOffer.schemas');
+const applicationSchemas = require('../validators/application.schemas');
 
 const onlyStudents = [protect, verifyRole('student')];
 
@@ -76,7 +81,11 @@ router.post('/register', registerLimiter, validate({ body: schemas.registerBody 
  *                 type: string
  *     responses:
  *       200:
- *         description: Login correcto, devuelve el perfil y un nuevo token CSRF
+ *         description: "Login correcto: data contiene csrfToken, role y user (perfil)"
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/AuthSession'
  *       401:
  *         description: Credenciales incorrectas
  *       403:
@@ -102,7 +111,7 @@ router.post('/login', loginIpLimiter, loginLimiter, validate({ body: loginBody }
  *               properties:
  *                 success:
  *                   type: boolean
- *                 student:
+ *                 data:
  *                   $ref: '#/components/schemas/Student'
  *   put:
  *     summary: Actualizar perfil del estudiante autenticado
@@ -129,97 +138,39 @@ router.put('/profile', ...onlyStudents, validate({ body: schemas.updateProfileBo
  * @swagger
  * /api/students/jobs:
  *   get:
- *     summary: Listar ofertas activas (paginado)
+ *     deprecated: true
+ *     summary: "Alias de GET /api/job-offers (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
  *       - cookieAuth: []
- *     parameters:
- *       - in: query
- *         name: location
- *         schema:
- *           type: string
- *       - in: query
- *         name: modality
- *         schema:
- *           type: string
- *           enum: [Presencial, Remoto, Hibrido]
- *       - in: query
- *         name: contractType
- *         schema:
- *           type: string
- *           enum: [Tiempo completo, Medio tiempo, Contrato temporal]
- *       - in: query
- *         name: salaryCurrency
- *         schema:
- *           type: string
- *           enum: [COP, USD, EUR]
- *       - in: query
- *         name: page
- *         schema:
- *           type: integer
- *           default: 1
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           default: 20
- *           maximum: 50
  *     responses:
  *       200:
- *         description: Ofertas disponibles
- */
-router.get('/jobs', ...onlyStudents, validate({ query: schemas.jobsQuery }), student.getJobs);
-
-/**
- * @swagger
+ *         description: Igual que GET /api/job-offers
  * /api/students/apply:
  *   post:
- *     summary: Aplicar a una oferta
+ *     deprecated: true
+ *     summary: "Alias de POST /api/applications (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
  *       - cookieAuth: []
  *         csrfToken: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [jobOfferId]
- *             properties:
- *               jobOfferId:
- *                 type: string
- *               coverLetter:
- *                 type: string
  *     responses:
  *       201:
- *         description: Aplicación creada
- *       400:
- *         description: Oferta no disponible
- *       409:
- *         description: Ya aplicaste a esta oferta
- */
-router.post('/apply', ...onlyStudents, validate({ body: schemas.applyBody }), student.applyToJob);
-
-/**
- * @swagger
+ *         description: Igual que POST /api/applications
  * /api/students/history:
  *   get:
- *     summary: Historial de aplicaciones del estudiante (paginado)
+ *     deprecated: true
+ *     summary: "Alias de GET /api/applications/mine (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
  *       - cookieAuth: []
  *     responses:
  *       200:
- *         description: Historial de aplicaciones
- */
-router.get('/history', ...onlyStudents, validate({ query: schemas.paginationQuery }), student.getApplicationHistory);
-
-/**
- * @swagger
+ *         description: Igual que GET /api/applications/mine
  * /api/students/applications/{id}:
  *   delete:
- *     summary: Retirar una postulación propia pendiente
+ *     deprecated: true
+ *     summary: "Alias de PATCH /api/applications/{id}/withdraw (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
  *       - cookieAuth: []
@@ -232,10 +183,36 @@ router.get('/history', ...onlyStudents, validate({ query: schemas.paginationQuer
  *           type: string
  *     responses:
  *       200:
- *         description: Postulación retirada
- *       409:
- *         description: Solo se pueden retirar postulaciones pendientes
+ *         description: Igual que PATCH /api/applications/{id}/withdraw
  */
-router.delete('/applications/:id', ...onlyStudents, validate({ params: idParams }), student.withdrawApplication);
+// Rutas antiguas: siguen funcionando como alias y responden con las cabeceras Deprecation y Link
+router.get(
+  '/jobs',
+  deprecated('/api/job-offers'),
+  ...onlyStudents,
+  validate({ query: jobOfferSchemas.listQuery }),
+  listActiveJobOffers
+);
+router.post(
+  '/apply',
+  deprecated('/api/applications'),
+  ...onlyStudents,
+  validate({ body: applicationSchemas.applyBody }),
+  applyToJob
+);
+router.get(
+  '/history',
+  deprecated('/api/applications/mine'),
+  ...onlyStudents,
+  validate({ query: applicationSchemas.mineQuery }),
+  listMyApplications
+);
+router.delete(
+  '/applications/:id',
+  deprecated((req) => `/api/applications/${encodeURIComponent(req.params.id)}/withdraw`),
+  ...onlyStudents,
+  validate({ params: idParams }),
+  withdrawApplication
+);
 
 module.exports = router;

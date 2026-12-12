@@ -103,7 +103,7 @@ const createJobOffer = (companyId, overrides = {}) =>
 const newClient = async () => {
   const agent = request.agent(app);
   const res = await agent.get('/api/auth/csrf').set('Origin', ORIGIN);
-  const client = { agent, csrf: res.body.csrfToken };
+  const client = { agent, csrf: res.body.data.csrfToken };
   const withCsrf = (method) => (url, body) => {
     const req = agent[method](url).set('Origin', ORIGIN).set('X-CSRF-Token', client.csrf || '');
     return body === undefined ? req : req.send(body);
@@ -121,7 +121,7 @@ const loginAs = async (role, email, password = PASSWORD) => {
   const path = { student: '/api/students/login', company: '/api/companies/login' }[role];
   const res = await client.post(path, { email, password });
   if (res.status !== 200) throw new Error(`Login ${role} falló: ${res.status} ${JSON.stringify(res.body)}`);
-  client.csrf = res.body.csrfToken;
+  client.csrf = res.body.data.csrfToken;
   client.loginResponse = res;
   return client;
 };
@@ -132,7 +132,7 @@ const loginAdmin = async (email, secret, password = PASSWORD) => {
   if (step1.status !== 200) throw new Error(`Login admin falló: ${step1.status}`);
   const step2 = await client.post('/api/admin/login/mfa', { code: generateSync({ secret }) });
   if (step2.status !== 200) throw new Error(`MFA admin falló: ${step2.status} ${JSON.stringify(step2.body)}`);
-  client.csrf = step2.body.csrfToken;
+  client.csrf = step2.body.data.csrfToken;
   return client;
 };
 

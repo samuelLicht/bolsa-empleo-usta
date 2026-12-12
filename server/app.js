@@ -71,6 +71,8 @@ app.use(
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Request-Id'],
+    // Legibles desde el frontend: correlación de errores y aviso de rutas antiguas
+    exposedHeaders: ['X-Request-Id', 'Deprecation', 'Link'],
     maxAge: 600,
   })
 );

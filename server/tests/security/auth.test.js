@@ -225,7 +225,7 @@ describe('Sesiones y tokens', () => {
     const reuse = await request(h.app)
       .post('/api/auth/refresh')
       .set('Origin', h.ORIGIN)
-      .set('X-CSRF-Token', csrfRes.body.csrfToken)
+      .set('X-CSRF-Token', csrfRes.body.data.csrfToken)
       .set('Cookie', [...csrfCookies, `refresh_token=${original}`].join('; '));
     expect(reuse.status).toBe(401);
 
@@ -240,7 +240,7 @@ describe('Sesiones y tokens', () => {
     const client = await h.loginAs('student', student.email);
     const logout = await client.post('/api/auth/logout');
     expect(logout.status).toBe(200);
-    client.csrf = logout.body.csrfToken;
+    client.csrf = logout.body.data.csrfToken;
     expect((await client.post('/api/auth/refresh')).status).toBe(401);
   });
 
