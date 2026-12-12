@@ -1,0 +1,14 @@
+title = "Configuración de gitleaks"
+
+[extend]
+useDefault = true
+
+# Rutas que solo contienen valores de prueba o plantillas sin secretos reales:
+# contraseñas y secretos de los tests, tokens falsos usados para probar rechazos
+# y los valores de ejemplo de .env.example.
+[allowlist]
+description = "Datos de prueba y plantillas de configuración"
+paths = [
+  '''^server/tests/''',
+  '''^server/\.env\.example$''',
+]
