@@ -189,18 +189,32 @@ const suspendCompany = changeCompanyStatus({
   action: 'admin.company_suspend',
 });
 
-// PUT /api/admin/students/:id/suspend y /reactivate
-const setStudentStatus = (to, action) => async (req, res) => {
+// PUT /api/admin/students/:id/suspend y /reactivate (transición atómica desde el estado permitido)
+const setStudentStatus = ({ to, from, action }) => async (req, res) => {
   const { id } = req.params;
-  const student = await Student.findByIdAndUpdate(id, { status: to }, { returnDocument: 'after' });
-  if (!student) throw new HttpError(404, 'Estudiante no encontrado');
+  const reason = req.body?.reason;
+
+  const student = await Student.findOneAndUpdate({ _id: id, status: from }, { status: to }, { returnDocument: 'after' });
+
+  if (!student) {
+    const current = await Student.findById(id).select('status').lean();
+    if (!current) throw new HttpError(404, 'Estudiante no encontrado');
+    audit(req, action, {
+      result: 'failure',
+      targetType: 'student',
+      targetId: id,
+      metadata: { reason: 'invalid_transition', from: current.status, to },
+    });
+    throw new HttpError(409, `No se puede pasar de ${current.status} a ${to}`);
+  }
+
   if (to === 'Suspendido') await revokeSessions(Student, student._id);
-  audit(req, action, { targetType: 'student', targetId: student._id, metadata: { reason: req.body?.reason } });
+  audit(req, action, { targetType: 'student', targetId: student._id, metadata: { to, reason } });
   ok(res, student);
 };
 
-const suspendStudent = setStudentStatus('Suspendido', 'admin.student_suspend');
-const reactivateStudent = setStudentStatus('Activo', 'admin.student_reactivate');
+const suspendStudent = setStudentStatus({ to: 'Suspendido', from: 'Activo', action: 'admin.student_suspend' });
+const reactivateStudent = setStudentStatus({ to: 'Activo', from: 'Suspendido', action: 'admin.student_reactivate' });
 
 module.exports = {
   login,

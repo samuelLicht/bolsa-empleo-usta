@@ -1,6 +1,7 @@
 const request = require('supertest');
 const h = require('../helpers');
 const mailService = require('../../services/mail.service');
+const { sha256 } = require('../../utils/crypto');
 
 const { Student, Company, RefreshToken, AuditLog } = h.models;
 
@@ -218,6 +219,9 @@ describe('Sesiones y tokens', () => {
 
     const first = await client.post('/api/auth/refresh');
     expect(first.status).toBe(200);
+
+    // Pasado el periodo de gracia (REFRESH_REUSE_GRACE_SECONDS) la reutilización ya no es una carrera entre pestañas
+    await RefreshToken.updateOne({ tokenHash: sha256(original) }, { revokedAt: new Date(Date.now() - 60 * 1000) });
 
     // Un atacante reutiliza el refresh token original (con su propia sesión CSRF)
     const csrfRes = await request(h.app).get('/api/auth/csrf');

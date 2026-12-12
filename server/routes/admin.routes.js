@@ -4,7 +4,7 @@ const admin = require('../controllers/admin.controller');
 const { protect } = require('../middlewares/auth.middleware');
 const { verifyRole } = require('../middlewares/role.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { loginLimiter, loginIpLimiter, tokenLimiter } = require('../middlewares/rateLimit.middleware');
+const { loginLimiter, loginIpLimiter, mfaLimiter } = require('../middlewares/rateLimit.middleware');
 const { loginBody, mfaBody } = require('../validators/auth.schemas');
 const { idParams } = require('../validators/common');
 const { reasonBody, requiredReasonBody, companiesQuery } = require('../validators/admin.schemas');
@@ -71,7 +71,7 @@ router.post('/login', loginIpLimiter, loginLimiter, validate({ body: loginBody }
  *       401:
  *         description: Código inválido o expirado
  */
-router.post('/login/mfa', tokenLimiter, validate({ body: mfaBody }), admin.loginMfa);
+router.post('/login/mfa', mfaLimiter, validate({ body: mfaBody }), admin.loginMfa);
 
 /**
  * @swagger

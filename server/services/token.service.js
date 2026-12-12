@@ -107,9 +107,16 @@ const createRefreshToken = async ({ userId, role, req, family, familyStartedAt }
 const revokeFamily = (family) =>
   RefreshToken.updateMany({ family, revokedAt: null }, { revokedAt: new Date() });
 
+// ¿El token fue reemplazado por una rotación hace muy poco? (otra pestaña renovó la sesión a la vez)
+const isRecentRotation = (doc) =>
+  Boolean(doc.replacedBy && doc.revokedAt) &&
+  Date.now() - doc.revokedAt.getTime() < config.REFRESH_REUSE_GRACE_SECONDS * 1000;
+
 /**
- * Rota un refresh token. Si se presenta uno ya usado se asume robo y se revoca toda la familia.
- * @returns {{status: 'ok'|'invalid'|'expired'|'reused', raw?: string, doc?: object}}
+ * Rota un refresh token. Si se presenta uno ya usado se asume robo y se revoca toda la familia,
+ * salvo que se haya rotado hace menos de REFRESH_REUSE_GRACE_SECONDS: eso es una carrera entre
+ * pestañas del mismo navegador ('race') y no se emite ni se revoca nada.
+ * @returns {{status: 'ok'|'invalid'|'expired'|'reused'|'race', raw?: string, doc?: object}}
  */
 const rotateRefreshToken = async (raw, req) => {
   if (!raw || typeof raw !== 'string' || raw.length > 200) return { status: 'invalid' };
@@ -118,6 +125,7 @@ const rotateRefreshToken = async (raw, req) => {
   if (!doc) return { status: 'invalid' };
 
   if (doc.revokedAt) {
+    if (isRecentRotation(doc)) return { status: 'race', doc };
     await revokeFamily(doc.family);
     return { status: 'reused', doc };
   }
@@ -132,6 +140,9 @@ const rotateRefreshToken = async (raw, req) => {
     { revokedAt: new Date(), replacedBy: newHash }
   );
   if (!claimed) {
+    // Otra petición ganó el reclamo en este mismo instante: se aplica la misma regla
+    const current = await RefreshToken.findById(doc._id);
+    if (current && isRecentRotation(current)) return { status: 'race', doc: current };
     await revokeFamily(doc.family);
     return { status: 'reused', doc };
   }

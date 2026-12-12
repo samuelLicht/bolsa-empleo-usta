@@ -3,7 +3,7 @@ const router = express.Router();
 const auth = require('../controllers/auth.controller');
 const { protect } = require('../middlewares/auth.middleware');
 const { validate } = require('../middlewares/validate.middleware');
-const { emailActionLimiter, tokenLimiter } = require('../middlewares/rateLimit.middleware');
+const { emailActionLimiter, tokenLimiter, refreshLimiter } = require('../middlewares/rateLimit.middleware');
 const schemas = require('../validators/auth.schemas');
 
 /**
@@ -39,7 +39,7 @@ router.get('/csrf', auth.getCsrfToken);
  *       401:
  *         description: Sesión inválida o expirada
  */
-router.post('/refresh', tokenLimiter, auth.refresh);
+router.post('/refresh', refreshLimiter, auth.refresh);
 
 /**
  * @swagger

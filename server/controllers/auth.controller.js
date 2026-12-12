@@ -10,6 +10,7 @@ const {
   assertPasswordPolicy,
   revokeSessions,
   createEmailToken,
+  findValidEmailToken,
   consumeEmailToken,
 } = require('../services/auth.service');
 
@@ -25,6 +26,16 @@ const getCsrfToken = (req, res) => {
 const refresh = async (req, res) => {
   const raw = req.cookies?.[tokenService.REFRESH_COOKIE];
   const result = await tokenService.rotateRefreshToken(raw, req);
+
+  if (result.status === 'race') {
+    // Otra pestaña acaba de renovar la sesión: el navegador ya tiene las cookies nuevas.
+    // No se borran cookies ni se revoca nada; el cliente solo debe reintentar su petición.
+    audit(req, 'auth.refresh_race', { result: 'failure', actorId: result.doc.user, actorRole: result.doc.role });
+    return res.status(409).json({
+      success: false,
+      message: 'La sesión se renovó en otra pestaña. Reintenta la solicitud.',
+    });
+  }
 
   if (result.status === 'reused') {
     // Posible robo de token: se cierran todas las sesiones de la cuenta
@@ -130,18 +141,25 @@ const forgotPassword = async (req, res) => {
 };
 
 // POST /api/auth/reset-password
+// El token se consume solo después de validar la contraseña: si no cumple la política, el mismo
+// enlace sigue sirviendo para intentarlo de nuevo.
 const resetPassword = async (req, res) => {
-  const tokenDoc = await consumeEmailToken(req.body.token, 'reset');
-  if (!tokenDoc) throw new HttpError(400, 'El enlace es inválido o ya expiró');
+  const invalidLink = () => new HttpError(400, 'El enlace es inválido o ya expiró');
+
+  const tokenDoc = await findValidEmailToken(req.body.token, 'reset');
+  if (!tokenDoc) throw invalidLink();
 
   const Model = getModelForRole(tokenDoc.role);
   const account = await Model.findById(tokenDoc.user).select('+password');
-  if (!account) throw new HttpError(400, 'El enlace es inválido o ya expiró');
+  if (!account) throw invalidLink();
 
   await assertPasswordPolicy(req.body.password, {
     email: account.email,
     name: account.name || account.companyName,
   });
+
+  // Consumo atómico: si otra petición usó el enlace entretanto, esta falla
+  if (!(await consumeEmailToken(req.body.token, 'reset'))) throw invalidLink();
 
   account.password = req.body.password;
   // Restablecer por correo demuestra la titularidad del correo
@@ -164,12 +182,22 @@ const resetPassword = async (req, res) => {
 // POST /api/auth/change-password (protegido, exige la contraseña actual)
 const changePassword = async (req, res) => {
   const Model = getModelForRole(req.user.role);
-  const account = await Model.findById(req.user.id).select('+password');
+  const account = await Model.findById(req.user.id).select('+password +failedLoginAttempts +lockUntil');
   if (!account) throw new HttpError(404, 'Cuenta no encontrada');
+
+  // Comparte el contador de intentos con el login: con una sesión robada no se puede adivinar la contraseña
+  if (account.isLocked()) {
+    audit(req, 'auth.password_change', { result: 'denied', metadata: { reason: 'locked' } });
+    throw new HttpError(429, 'Demasiados intentos fallidos. Intenta de nuevo más tarde.');
+  }
 
   const valid = await account.comparePassword(req.body.currentPassword);
   if (!valid) {
-    audit(req, 'auth.password_change', { result: 'failure', metadata: { reason: 'bad_current_password' } });
+    const { locked, attempts } = await account.registerFailedLogin();
+    audit(req, locked ? 'auth.account_locked' : 'auth.password_change', {
+      result: 'failure',
+      metadata: { reason: 'bad_current_password', attempts },
+    });
     throw new HttpError(400, 'La contraseña actual no es correcta');
   }
   if (req.body.currentPassword === req.body.newPassword) {
@@ -181,6 +209,8 @@ const changePassword = async (req, res) => {
   });
 
   account.password = req.body.newPassword;
+  account.failedLoginAttempts = 0;
+  account.lockUntil = null;
   account.$locals.skipPasswordChangedAt = false;
   await account.save();
   await revokeSessions(Model, account._id);

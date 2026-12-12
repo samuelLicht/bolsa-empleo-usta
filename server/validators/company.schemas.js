@@ -1,19 +1,6 @@
 const { z, text, email, newPassword, optionalUrl, acceptPrivacyPolicy } = require('./common');
 
-const SECTORS = [
-  'Tecnología',
-  'Salud',
-  'Educación',
-  'Financiero',
-  'Industrial',
-  'Comercio',
-  'Construcción',
-  'Transporte',
-  'Agropecuario',
-  'Otro',
-];
-const TYPES = ['Privada', 'Pública', 'Mixta', 'Otro'];
-const SIZES = ['1-10', '11-50', '51-200', '201-500', '501-1000', '1001+'];
+const { COMPANY_SECTORS, COMPANY_TYPES, COMPANY_SIZES } = require('../constants/enums');
 
 // NIT colombiano: 9 dígitos, guion y dígito de verificación
 const nit = z
@@ -40,12 +27,12 @@ const profileFields = {
   companyName: text(150, 2),
   companyLogo: optionalUrl,
   phone,
-  sector: z.enum(SECTORS),
+  sector: z.enum(COMPANY_SECTORS),
   city: text(100),
   website: optionalUrl,
   companyDescription: text(3000, 0),
-  companyType: z.enum(TYPES),
-  companySize: z.enum(SIZES),
+  companyType: z.enum(COMPANY_TYPES),
+  companySize: z.enum(COMPANY_SIZES),
 };
 
 const registerBody = z.strictObject({

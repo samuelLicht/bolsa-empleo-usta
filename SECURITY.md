@@ -26,10 +26,16 @@ dar un plazo razonable para la corrección antes de cualquier divulgación públ
 ## Controles implementados en la API
 
 - Sesiones en cookies `HttpOnly`, `Secure` y `SameSite`, con access token de 15 minutos,
-  refresh token rotatorio con detección de reutilización y revocación global.
+  refresh token rotatorio con detección de reutilización y revocación global (con un periodo de
+  gracia de `REFRESH_REUSE_GRACE_SECONDS` para renovaciones simultáneas desde varias pestañas, en el
+  que no se emiten tokens nuevos).
+  `GET /ready` informa si la base de datos está disponible.
 - Protección CSRF (Signed Double Submit Cookie) y verificación de origen.
 - Contraseñas con Argon2id, política de longitud mínima de 12 caracteres y lista de contraseñas comunes.
-- Bloqueo progresivo por intentos fallidos y rate limiting por IP y por cuenta.
+- Bloqueo progresivo por intentos fallidos (login, MFA y cambio de contraseña comparten el contador).
+- Rate limiting configurable (`RATE_LIMIT_*`): por IP + correo en el login, por usuario en rutas
+  autenticadas y por token en el refresh. Los límites solo por IP son altos porque en el campus muchos
+  usuarios comparten la misma IP pública.
 - MFA (TOTP) obligatorio para administradores; los administradores solo se crean por CLI.
 - Verificación de correo y restricción a dominios institucionales para estudiantes.
 - Validación estricta de entradas (lista blanca de campos) y saneamiento de filtros de MongoDB.

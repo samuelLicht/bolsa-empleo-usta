@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { COMPANY_SECTORS, COMPANY_TYPES, COMPANY_SIZES, COMPANY_STATUSES } = require('../constants/enums');
 const accountSecurity = require('./plugins/accountSecurity');
 
 /**
@@ -245,31 +246,17 @@ const companySchema = new mongoose.Schema(
     phone: { type: String, trim: true },
     sector: {
       type: String,
-      enum: [
-        'Tecnología',
-        'Salud',
-        'Educación',
-        'Financiero',
-        'Industrial',
-        'Comercio',
-        'Construcción',
-        'Transporte',
-        'Agropecuario',
-        'Otro',
-      ],
+      enum: COMPANY_SECTORS,
     },
     city: { type: String, trim: true, maxlength: 100 },
     website: { type: String, trim: true, maxlength: 2048 },
     companyDescription: { type: String, trim: true, maxlength: 3000 },
-    companyType: { type: String, enum: ['Privada', 'Pública', 'Mixta', 'Otro'] },
-    companySize: {
-      type: String,
-      enum: ['1-10', '11-50', '51-200', '201-500', '501-1000', '1001+'],
-    },
+    companyType: { type: String, enum: COMPANY_TYPES },
+    companySize: { type: String, enum: COMPANY_SIZES },
     // Estado y verificación: solo los modifica un administrador, nunca el body de la empresa
     status: {
       type: String,
-      enum: ['Pendiente', 'Aprobada', 'Rechazada', 'Suspendida'],
+      enum: COMPANY_STATUSES,
       default: 'Pendiente',
     },
     isVerified: { type: Boolean, default: false },

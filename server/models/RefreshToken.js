@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
+const { ROLES } = require('../constants/enums');
 
 // Refresh tokens opacos. Solo se guarda el hash SHA-256, nunca el token en claro.
 const refreshTokenSchema = new mongoose.Schema(
   {
     tokenHash: { type: String, required: true, unique: true },
     user: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
-    role: { type: String, enum: ['student', 'company', 'admin'], required: true },
+    role: { type: String, enum: ROLES, required: true },
     // Todos los tokens rotados desde un mismo login comparten familia
     family: { type: String, required: true, index: true },
     // Inicio de la sesión original: limita la duración máxima aunque se siga rotando

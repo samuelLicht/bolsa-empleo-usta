@@ -48,6 +48,9 @@ siguen funcionando como alias y responden con las cabeceras `Deprecation` y `Lin
 3. El login devuelve `data = { csrfToken, role, user }`; el nuevo `csrfToken` reemplaza al anterior.
    `GET /api/auth/me` devuelve `data = { role, user }` para restaurar la sesión al recargar.
 4. Ante un `401`, llamar una sola vez a `POST /api/auth/refresh` y reintentar la petición.
+   Si el refresh responde `409`, otra pestaña acaba de renovar la sesión: las cookies nuevas ya están
+   en el navegador, así que basta con reintentar la petición original (no cerrar sesión).
+   Un `401` del refresh sí significa que la sesión terminó.
 
 ## Pruebas
 

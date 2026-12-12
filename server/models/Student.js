@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { STUDENT_STATUSES } = require('../constants/enums');
 const accountSecurity = require('./plugins/accountSecurity');
 
 /**
@@ -112,7 +113,7 @@ const studentSchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 2000 },
     cvLink: { type: String, default: null, maxlength: 2048 },
     // Solo un administrador puede cambiar el estado de la cuenta
-    status: { type: String, enum: ['Activo', 'Suspendido'], default: 'Activo' },
+    status: { type: String, enum: STUDENT_STATUSES, default: 'Activo' },
     // Evidencia de autorización de tratamiento de datos (Ley 1581 de 2012)
     privacyPolicyVersion: { type: String },
     privacyAcceptedAt: { type: Date },

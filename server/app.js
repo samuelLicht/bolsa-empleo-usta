@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -29,7 +30,7 @@ app.use(
       res.setHeader('X-Request-Id', id);
       return id;
     },
-    autoLogging: { ignore: (req) => req.url === '/health' },
+    autoLogging: { ignore: (req) => req.url === '/health' || req.url === '/ready' },
     serializers: {
       req: (req) => ({ id: req.id, method: req.method, url: req.url }),
       res: (res) => ({ statusCode: res.statusCode }),
@@ -83,6 +84,11 @@ app.use(cookieParser());
 
 // Salud del servicio (sin datos internos)
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
+// Lista para recibir tráfico solo si la base de datos está conectada (para balanceadores y orquestadores)
+app.get('/ready', (req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'unavailable' });
+});
 app.get('/', (req, res) => res.json({ message: 'Bolsa de Empleo USTA API' }));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 

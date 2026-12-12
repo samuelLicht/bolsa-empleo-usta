@@ -1,6 +1,11 @@
 const { z, text, pagination } = require('./common');
-const { JOB_OFFER_STATUSES } = require('../models/JobOffer');
-const { APPLICATION_STATUSES } = require('../models/Application');
+const {
+  JOB_MODALITIES,
+  CONTRACT_TYPES,
+  CURRENCIES,
+  JOB_OFFER_STATUSES,
+  APPLICATION_STATUSES,
+} = require('../constants/enums');
 
 const fields = {
   title: text(150, 3),
@@ -8,9 +13,9 @@ const fields = {
   requirements: text(3000, 2),
   salary: z.number().min(0).max(1000000000).nullable(),
   location: text(100, 2),
-  modality: z.enum(['Presencial', 'Remoto', 'Hibrido']),
-  contractType: z.enum(['Tiempo completo', 'Medio tiempo', 'Contrato temporal']),
-  salaryCurrency: z.enum(['COP', 'USD', 'EUR']),
+  modality: z.enum(JOB_MODALITIES),
+  contractType: z.enum(CONTRACT_TYPES),
+  salaryCurrency: z.enum(CURRENCIES),
   // `Cerrada` no se asigna por aquí: solo con DELETE (cierre definitivo)
   status: z.enum(['Activo', 'Inactivo']),
 };

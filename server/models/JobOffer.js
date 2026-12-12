@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
-
-const JOB_OFFER_STATUSES = ['Activo', 'Inactivo', 'Cerrada'];
+const { JOB_MODALITIES, CONTRACT_TYPES, CURRENCIES, JOB_OFFER_STATUSES } = require('../constants/enums');
 
 /**
  * @swagger
@@ -139,17 +138,17 @@ const jobOfferSchema = new mongoose.Schema(
     location: { type: String, required: true, trim: true, maxlength: 100 },
     modality: {
       type: String,
-      enum: ['Presencial', 'Remoto', 'Hibrido'],
+      enum: JOB_MODALITIES,
       required: [true, 'La modalidad es obligatoria'],
     },
     contractType: {
       type: String,
-      enum: ['Tiempo completo', 'Medio tiempo', 'Contrato temporal'],
+      enum: CONTRACT_TYPES,
       required: [true, 'El tipo de contrato es obligatorio'],
     },
     salaryCurrency: {
       type: String,
-      enum: ['COP', 'USD', 'EUR'],
+      enum: CURRENCIES,
       required: [true, 'La moneda del salario es obligatoria'],
     },
     // Cerrada es definitiva: reemplaza al borrado para conservar las postulaciones

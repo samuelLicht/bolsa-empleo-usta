@@ -11,8 +11,8 @@ const swaggerOptions = {
     },
     servers: [
       {
-        url: `http://localhost:${process.env.PORT || 3000}`,
-        description: 'Servidor local',
+        url: process.env.API_PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`,
+        description: process.env.API_PUBLIC_URL ? 'Servidor configurado' : 'Servidor local',
       },
     ],
     components: {

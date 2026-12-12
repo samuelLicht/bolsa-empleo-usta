@@ -1,13 +1,12 @@
 const mongoose = require('mongoose');
-
-const APPLICATION_STATUSES = ['Pendiente', 'Aceptado', 'Rechazado', 'Retirada'];
+const { APPLICATION_STATUSES, ROLES } = require('../constants/enums');
 
 const statusChangeSchema = new mongoose.Schema(
   {
     from: { type: String, enum: APPLICATION_STATUSES },
     to: { type: String, enum: APPLICATION_STATUSES, required: true },
     changedBy: { type: mongoose.Schema.Types.ObjectId, required: true },
-    changedByRole: { type: String, enum: ['student', 'company', 'admin'], required: true },
+    changedByRole: { type: String, enum: ROLES, required: true },
     at: { type: Date, default: Date.now },
   },
   { _id: false }

@@ -1,11 +1,11 @@
 const { ACCESS_COOKIE, verifyAccessToken } = require('../services/token.service');
 const { getModelForRole } = require('../utils/roles');
+const { BLOCKED_STATUSES } = require('../constants/enums');
+const { userLimiter } = require('./rateLimit.middleware');
 
 const unauthorized = (res, message = 'No autenticado') =>
   res.status(401).json({ success: false, message });
 
-// Estados de cuenta que impiden cualquier acceso
-const BLOCKED_STATUSES = ['Suspendido', 'Suspendida', 'Rechazada'];
 
 /**
  * Verifica el JWT de la cookie HttpOnly y confirma en la base de datos que la cuenta
@@ -51,4 +51,7 @@ const requireApprovedCompany = (req, res, next) => {
   return next();
 };
 
-module.exports = { verifyToken, protect: verifyToken, requireApprovedCompany };
+// Autenticación + límite de tasa por usuario (no por IP: en el campus muchos usuarios comparten IP)
+const protect = [verifyToken, userLimiter];
+
+module.exports = { verifyToken, protect, requireApprovedCompany };

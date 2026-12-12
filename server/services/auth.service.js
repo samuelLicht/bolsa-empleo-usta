@@ -9,7 +9,7 @@ const { issueCsrfToken } = require('../middlewares/csrf.middleware');
 
 const GENERIC_LOGIN_ERROR =
   'Credenciales incorrectas. Después de varios intentos fallidos la cuenta se bloquea temporalmente.';
-const BLOCKED_STATUSES = ['Suspendido', 'Suspendida', 'Rechazada'];
+const { BLOCKED_STATUSES } = require('../constants/enums');
 
 const EMAIL_TOKEN_TTL = {
   verify: 24 * 60 * 60 * 1000, // 24 horas
@@ -108,12 +108,19 @@ const createEmailToken = async (account, role, type) => {
   return raw;
 };
 
+const validTokenFilter = (raw, type) => ({
+  tokenHash: sha256(raw),
+  type,
+  usedAt: null,
+  expiresAt: mongoose.trusted({ $gt: new Date() }),
+});
+
+// Consulta sin consumir: permite validar los datos antes de gastar el token
+const findValidEmailToken = (raw, type) => EmailToken.findOne(validTokenFilter(raw, type)).lean();
+
 // Consumo atómico: el token solo funciona una vez y dentro de su vigencia
 const consumeEmailToken = (raw, type) =>
-  EmailToken.findOneAndUpdate(
-    { tokenHash: sha256(raw), type, usedAt: null, expiresAt: mongoose.trusted({ $gt: new Date() }) },
-    { usedAt: new Date() }
-  );
+  EmailToken.findOneAndUpdate(validTokenFilter(raw, type), { usedAt: new Date() });
 
 module.exports = {
   GENERIC_LOGIN_ERROR,
@@ -124,5 +131,6 @@ module.exports = {
   startSession,
   revokeSessions,
   createEmailToken,
+  findValidEmailToken,
   consumeEmailToken,
 };

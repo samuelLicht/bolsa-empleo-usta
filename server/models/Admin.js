@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { ADMIN_STATUSES } = require('../constants/enums');
 const accountSecurity = require('./plugins/accountSecurity');
 
 // Los administradores solo se crean con el script `npm run create-admin`
@@ -18,7 +19,7 @@ const adminSchema = new mongoose.Schema(
       trim: true,
       maxlength: 254,
     },
-    status: { type: String, enum: ['Activo', 'Suspendido'], default: 'Activo' },
+    status: { type: String, enum: ADMIN_STATUSES, default: 'Activo' },
     // Secreto TOTP cifrado con AES-256-GCM (DATA_ENCRYPTION_KEY)
     mfaSecret: { type: String, select: false },
     mfaEnabled: { type: Boolean, default: false },

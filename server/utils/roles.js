@@ -1,5 +1,5 @@
 // Relación entre el rol del token y su modelo. Require diferido para evitar ciclos.
-const ROLES = ['student', 'company', 'admin'];
+const { ROLES } = require('../constants/enums');
 
 const getModelForRole = (role) => {
   switch (role) {

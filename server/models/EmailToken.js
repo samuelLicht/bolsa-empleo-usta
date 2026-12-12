@@ -1,12 +1,13 @@
 const mongoose = require('mongoose');
+const { ROLES, EMAIL_TOKEN_TYPES } = require('../constants/enums');
 
 // Tokens de un solo uso para verificación de correo y recuperación de contraseña
 const emailTokenSchema = new mongoose.Schema(
   {
     tokenHash: { type: String, required: true, unique: true },
     user: { type: mongoose.Schema.Types.ObjectId, required: true },
-    role: { type: String, enum: ['student', 'company', 'admin'], required: true },
-    type: { type: String, enum: ['verify', 'reset'], required: true },
+    role: { type: String, enum: ROLES, required: true },
+    type: { type: String, enum: EMAIL_TOKEN_TYPES, required: true },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },
   },

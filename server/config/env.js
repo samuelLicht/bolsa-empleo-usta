@@ -38,6 +38,8 @@ const config = {
   ACCESS_TOKEN_TTL: process.env.ACCESS_TOKEN_TTL || '15m',
   REFRESH_TOKEN_TTL_DAYS: int(process.env.REFRESH_TOKEN_TTL_DAYS, 7),
   MAX_SESSION_DAYS: int(process.env.MAX_SESSION_DAYS, 30),
+  // Ventana en la que reusar un refresh token recién rotado se trata como carrera entre pestañas, no como robo
+  REFRESH_REUSE_GRACE_SECONDS: int(process.env.REFRESH_REUSE_GRACE_SECONDS, 10),
 
   // CSRF y cifrado de datos sensibles
   CSRF_SECRET: process.env.CSRF_SECRET,
@@ -53,6 +55,20 @@ const config = {
   TRUST_PROXY: int(process.env.TRUST_PROXY, 0),
   ENABLE_API_DOCS: bool(process.env.ENABLE_API_DOCS, false) && !isProduction,
   FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
+
+  // Límites de tasa (ventana de 15 minutos salvo que se indique otra). Pensados para una red de campus
+  // donde muchos usuarios comparten la misma IP pública: lo autenticado se limita por usuario.
+  RATE_LIMITS: Object.freeze({
+    GLOBAL_IP: int(process.env.RATE_LIMIT_GLOBAL_IP, 3000),
+    USER: int(process.env.RATE_LIMIT_USER, 1000),
+    LOGIN: int(process.env.RATE_LIMIT_LOGIN, 10), // por IP + correo
+    LOGIN_IP: int(process.env.RATE_LIMIT_LOGIN_IP, 300),
+    REGISTER: int(process.env.RATE_LIMIT_REGISTER, 100), // por hora
+    EMAIL_ACTION: int(process.env.RATE_LIMIT_EMAIL_ACTION, 5), // por hora, por IP + correo
+    TOKEN: int(process.env.RATE_LIMIT_TOKEN, 300),
+    MFA: int(process.env.RATE_LIMIT_MFA, 30),
+    REFRESH: int(process.env.RATE_LIMIT_REFRESH, 10), // por refresh token
+  }),
 
   // Registro
   STUDENT_EMAIL_DOMAINS: list(process.env.STUDENT_EMAIL_DOMAINS, 'usta.edu.co').map((d) =>
