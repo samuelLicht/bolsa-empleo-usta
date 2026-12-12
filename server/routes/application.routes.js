@@ -1,64 +1,60 @@
 const express = require('express');
 const router = express.Router();
 const { decideApplication } = require('../controllers/application.controller');
-const { verifyToken: protect } = require('../middlewares/auth.middleware');
+const { protect, requireApprovedCompany } = require('../middlewares/auth.middleware');
 const { verifyRole } = require('../middlewares/role.middleware');
+const { validate } = require('../middlewares/validate.middleware');
+const { idParams } = require('../validators/common');
+const { decisionBody } = require('../validators/application.schemas');
+
+/**
+ * @swagger
+ * tags:
+ *   name: Applications
+ *   description: Decisiones sobre postulaciones
+ */
 
 /**
  * @swagger
  * /api/applications/{id}/status:
  *   patch:
- *     summary: Aceptar o rechazar una aplicacion
+ *     summary: Aceptar o rechazar una postulación (una sola vez, solo la empresa dueña de la oferta)
  *     tags: [Applications]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
  *           type: string
- *         description: ID de la aplicacion
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - status
+ *             required: [status]
  *             properties:
  *               status:
  *                 type: string
  *                 enum: [Aceptado, Rechazado]
- *                 example: Aceptado
  *     responses:
  *       200:
- *         description: Aplicacion actualizada correctamente
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 message:
- *                   type: string
- *                   example: Aplicacion aceptado correctamente
- *                 application:
- *                   type: object
- *       400:
- *         description: Estado invalido
- *       401:
- *         description: Token no proporcionado, invalido o expirado
+ *         description: Estado actualizado
  *       403:
- *         description: No tienes permisos para modificar esta aplicacion
- *       404:
- *         description: Aplicacion no encontrada
- *       500:
- *         description: Error del servidor
+ *         description: Sin permisos sobre la postulación
+ *       409:
+ *         description: La postulación ya fue procesada
  */
-router.patch('/:id/status', protect, verifyRole('company'), decideApplication);
+router.patch(
+  '/:id/status',
+  protect,
+  verifyRole('company'),
+  requireApprovedCompany,
+  validate({ params: idParams, body: decisionBody }),
+  decideApplication
+);
 
 module.exports = router;

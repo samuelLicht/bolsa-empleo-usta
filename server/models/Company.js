@@ -1,5 +1,5 @@
-const mongoose = require('mongoose'); 
-const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
+const accountSecurity = require('./plugins/accountSecurity');
 
 /**
  * @swagger
@@ -49,6 +49,13 @@ const bcrypt = require('bcryptjs');
  *         isVerified:
  *           type: boolean
  *           example: false
+ *         status:
+ *           type: string
+ *           enum: [Pendiente, Aprobada, Rechazada, Suspendida]
+ *           example: Pendiente
+ *         emailVerified:
+ *           type: boolean
+ *           example: true
  *         createdAt:
  *           type: string
  *           format: date-time
@@ -79,8 +86,8 @@ const bcrypt = require('bcryptjs');
  *           example: contacto@techusta.com
  *         password:
  *           type: string
- *           minLength: 6
- *           example: 123456
+ *           minLength: 12
+ *           example: Cambia-Esta-Clave-2026
  *         phone:
  *           type: string
  *           example: "3001234567"
@@ -125,9 +132,9 @@ const bcrypt = require('bcryptjs');
  *             - 501-1000
  *             - 1001+
  *           example: 11-50
- *         isVerified:
+ *         acceptPrivacyPolicy:
  *           type: boolean
- *           example: false
+ *           example: true
  *     CompanyLogin:
  *       type: object
  *       required:
@@ -140,7 +147,7 @@ const bcrypt = require('bcryptjs');
  *           example: contacto@techusta.com
  *         password:
  *           type: string
- *           example: 123456
+ *           example: Cambia-Esta-Clave-2026
  *     CompanyUpdateProfile:
  *       type: object
  *       properties:
@@ -157,17 +164,17 @@ const bcrypt = require('bcryptjs');
  *         sector:
  *           type: string
  *           enum:
- *             - TecnologÃ­a
+ *             - Tecnología
  *             - Salud
- *             - EducaciÃ³n
+ *             - Educación
  *             - Financiero
  *             - Industrial
  *             - Comercio
- *             - ConstrucciÃ³n
+ *             - Construcción
  *             - Transporte
  *             - Agropecuario
  *             - Otro
- *           example: TecnologÃ­a
+ *           example: Tecnología
  *         city:
  *           type: string
  *           example: Bogota
@@ -181,7 +188,7 @@ const bcrypt = require('bcryptjs');
  *           type: string
  *           enum:
  *             - Privada
- *             - PÃºblica
+ *             - Pública
  *             - Mixta
  *             - Otro
  *           example: Privada
@@ -197,117 +204,82 @@ const bcrypt = require('bcryptjs');
  *           example: 11-50
  *     CompanyAuthResponse:
  *       type: object
+ *       description: El token de acceso se entrega en cookies HttpOnly, no en el cuerpo.
  *       properties:
- *         token:
+ *         success:
+ *           type: boolean
+ *         csrfToken:
  *           type: string
- *           example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
  *         company:
- *           type: object
+ *           $ref: '#/components/schemas/Company'
  */
 const companySchema = new mongoose.Schema(
-    {
-        companyName: {
-            type: String,
-            required: [true, 'El nombre de la empresa es obligatorio'],  
-            trim: true,
-        },
-        companyLogo:{
-            type: String,
-            default: null,
-        },
-        nit:{
-            type: String,
-            required: [true, 'El NIT es obligatorio'],
-            unique: true,
-            trim: true,
-        }, 
-        email: {
-            type: String,
-            required: [true, 'El email es obligatorio'],
-            unique: true,
-            lowercase: true,
-            trim: true,
-        } ,
-        password: {
-            type: String,
-            required: [true, 'La contraseña es obligatoria'], 
-            minlength: [6, 'La contraseña debe tener mínimo 6 caracteres'],                
-        },
-        phone: {
-            type: String,
-            trim: true,
-        },
-        sector: {
-            type: String,
-                enum: [
-                    "Tecnología",
-                    "Salud",
-                    "Educación",
-                    "Financiero",
-                    "Industrial",
-                    "Comercio",
-                    "Construcción",
-                    "Transporte",
-                    "Agropecuario",
-                    "Otro"
-                ],
-        },
-        city: {
-            type: String,
-            trim: true,
-        },
-        website: {
-            type: String,
-            trim: true, 
-        },
-        companyDescription: {
-            type: String,
-            trim: true,
-        },
-        companyType: {
-            type: String,
-            enum: ["Privada", "Pública", "Mixta","Otro"],   
-        },
-        companySize: {
-            type: String,
-            enum: ["1-10", "11-50", "51-200", "201-500", "501-1000", "1001+"],
-        },
-        isVerified: {
-            type: Boolean,
-            default: false,
-        },
-        status: {
-  type: String,
-  enum: ['Pendiente', 'Aprobada', 'Rechazada'],
-  default: 'Pendiente',
-},
+  {
+    companyName: {
+      type: String,
+      required: [true, 'El nombre de la empresa es obligatorio'],
+      trim: true,
+      maxlength: 150,
     },
-    { timestamps: true}
+    companyLogo: { type: String, default: null, maxlength: 2048 },
+    nit: {
+      type: String,
+      required: [true, 'El NIT es obligatorio'],
+      unique: true,
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: [true, 'El email es obligatorio'],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      maxlength: 254,
+    },
+    phone: { type: String, trim: true },
+    sector: {
+      type: String,
+      enum: [
+        'Tecnología',
+        'Salud',
+        'Educación',
+        'Financiero',
+        'Industrial',
+        'Comercio',
+        'Construcción',
+        'Transporte',
+        'Agropecuario',
+        'Otro',
+      ],
+    },
+    city: { type: String, trim: true, maxlength: 100 },
+    website: { type: String, trim: true, maxlength: 2048 },
+    companyDescription: { type: String, trim: true, maxlength: 3000 },
+    companyType: { type: String, enum: ['Privada', 'Pública', 'Mixta', 'Otro'] },
+    companySize: {
+      type: String,
+      enum: ['1-10', '11-50', '51-200', '201-500', '501-1000', '1001+'],
+    },
+    // Estado y verificación: solo los modifica un administrador, nunca el body de la empresa
+    status: {
+      type: String,
+      enum: ['Pendiente', 'Aprobada', 'Rechazada', 'Suspendida'],
+      default: 'Pendiente',
+    },
+    isVerified: { type: Boolean, default: false },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    reviewedAt: { type: Date, default: null },
+    rejectionReason: { type: String, trim: true, maxlength: 500, default: null },
+    // Evidencia de autorización de tratamiento de datos (Ley 1581 de 2012)
+    privacyPolicyVersion: { type: String },
+    privacyAcceptedAt: { type: Date },
+  },
+  { timestamps: true }
 );
 
+companySchema.index({ status: 1, createdAt: -1 });
 
-
-    //* Hashear contraseña antes de guardar
-    /*{
-            "email": "google@gmail.com",
-            "password": "123456" pero esta funcion alamcena algo como $2b$10$J7T0mH7Qm7Nw...
-    }*/
-
-companySchema.pre('save', async function () {
-    if (!this.isModified('password')) return; 
-    this.password = await bcrypt.hash(this.password, 10); 
-});
-
-
-
-
-
-
-    //* Comparar contraseñas con la de ingreso 
-    //!como nos e peude utilizar como que compare la que entre con al que esta en la base de datos
-
-companySchema.methods.comparePassword = async function (password) {
-    return await bcrypt.compare(password, this.password);
-};
+// Contraseña (Argon2id), verificación de correo, bloqueo por intentos y revocación de sesiones
+companySchema.plugin(accountSecurity);
 
 module.exports = mongoose.model('Company', companySchema);

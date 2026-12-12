@@ -1,130 +1,59 @@
-//! aca van como tal todas las fucniones que nos ofrece el modelo 
 const JobOffer = require('../models/JobOffer');
-const Company = require('../models/Company');
+const HttpError = require('../utils/httpError');
+const { audit } = require('../services/audit.service');
 
-//* Crear una nueva oferta de trabajo */
+// POST /api/job-offers (solo empresas aprobadas; la empresa se toma del token)
 const createJobOffer = async (req, res) => {
-  try {
-    const {
-      title,
-      description,
-      requirements,
-      salary,
-      location,
-      modality,
-      contractType,
-      salaryCurrency,
-      status,
-    } = req.body;
+  const jobOffer = await JobOffer.create({ ...req.body, company: req.user.id });
+  audit(req, 'job_offer.create', { targetType: 'job_offer', targetId: jobOffer._id });
+  res.status(201).json({
+    success: true,
+    message: 'Oferta de trabajo creada correctamente',
+    jobOffer,
+  });
+};
 
-    const company = await Company.findById(req.user.id);
-    if (!company) {
-       return res.status(404).json({
-       message: 'Empresa no encontrada',
-    });
-    }
-
-    if (!company.isVerified) {
-      return res.status(403).json({
-      message: 'La empresa debe estar aprobada para publicar ofertas',
-      });
-    } 
-
-    const jobOffer = await JobOffer.create({
-      title,
-      description,
-      requirements,
-      salary,
-      location,
-      modality,
-      contractType,
-      salaryCurrency,
-      status,
-      company: req.user.id,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Oferta de trabajo creada correctamente',
-      jobOffer,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: error.message,
-    });
+// Verifica la propiedad de la oferta y registra el intento si es ajena
+const assertOwnership = async (req, id, action) => {
+  const jobOffer = await JobOffer.findById(id).select('company').lean();
+  if (!jobOffer) throw new HttpError(404, 'Oferta no encontrada');
+  if (String(jobOffer.company) !== req.user.id) {
+    audit(req, action, { result: 'denied', targetType: 'job_offer', targetId: id });
+    throw new HttpError(403, 'No tienes permisos sobre esta oferta');
   }
 };
 
+// PUT /api/job-offers/:id (campos en lista blanca: `company` nunca se puede cambiar)
 const updateJobOffer = async (req, res) => {
-  try {
-    const jobOffer = await JobOffer.findById(req.params.id);
+  const { id } = req.params;
+  await assertOwnership(req, id, 'job_offer.update');
 
-    if (!jobOffer) {
-      return res.status(404).json({
-        message: 'Oferta no encontrada',
-      });
-    }
+  const jobOffer = await JobOffer.findOneAndUpdate({ _id: id, company: req.user.id }, req.body, {
+    new: true,
+    runValidators: true,
+  });
+  if (!jobOffer) throw new HttpError(404, 'Oferta no encontrada');
 
-    // Verificar si la oferta de trabajo pertenece a la empresa autenticada
-    if (jobOffer.company.toString() !== req.user.id) {
-      return res.status(403).json({
-        message: 'No tienes permisos para editar esta oferta',
-      });
-    }
-
-    const updatedJobOffer = await JobOffer.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      {
-        new: true,
-        runValidators: true,
-      }
-    );
-
-    res.status(200).json({
-      success: true,
-      message: 'Oferta actualizada correctamente',
-      jobOffer: updatedJobOffer,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: error.message,
-    });
-  }
+  audit(req, 'job_offer.update', {
+    targetType: 'job_offer',
+    targetId: id,
+    metadata: { fields: Object.keys(req.body) },
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Oferta actualizada correctamente',
+    jobOffer,
+  });
 };
 
+// DELETE /api/job-offers/:id
 const deleteJobOffer = async (req, res) => {
-  try {
-    const jobOffer = await JobOffer.findById(req.params.id);
+  const { id } = req.params;
+  await assertOwnership(req, id, 'job_offer.delete');
 
-    if (!jobOffer) {
-      return res.status(404).json({
-        message: 'Oferta no encontrada',
-      });
-    }
-
-    // osea que aca comapra lso dos id el de el logueado y el de la oferta de trabajo para ver si son iguales y asi poder eliminarla
-    if (jobOffer.company.toString() !== req.user.id) {
-      return res.status(403).json({
-        message: 'No tienes permisos para eliminar esta oferta',
-      });
-    }
-
-    await JobOffer.findByIdAndDelete(req.params.id);
-
-    res.status(200).json({
-      success: true,
-      message: 'Oferta eliminada correctamente',
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: error.message,
-    });
-  }
+  await JobOffer.deleteOne({ _id: id, company: req.user.id });
+  audit(req, 'job_offer.delete', { targetType: 'job_offer', targetId: id });
+  res.status(200).json({ success: true, message: 'Oferta eliminada correctamente' });
 };
 
-module.exports = {
-  createJobOffer,
-  updateJobOffer,
-  deleteJobOffer,
-};
+module.exports = { createJobOffer, updateJobOffer, deleteJobOffer };

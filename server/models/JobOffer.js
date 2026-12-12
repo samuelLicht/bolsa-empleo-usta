@@ -129,11 +129,11 @@ const mongoose = require('mongoose');
  */
 const jobOfferSchema = new mongoose.Schema(
   {
-    title: { type: String, required: true, trim: true },
-    description: { type: String, required: true, trim: true },
-    requirements: { type: String, required: true, trim: true },
-    salary: { type: Number, min: 0 },
-    location: { type: String, required: true, trim: true },
+    title: { type: String, required: true, trim: true, maxlength: 150 },
+    description: { type: String, required: true, trim: true, maxlength: 5000 },
+    requirements: { type: String, required: true, trim: true, maxlength: 3000 },
+    salary: { type: Number, min: 0, max: 1000000000 },
+    location: { type: String, required: true, trim: true, maxlength: 100 },
     modality: {
       type: String,
       enum: ['Presencial', 'Remoto', 'Hibrido'],
@@ -150,9 +150,20 @@ const jobOfferSchema = new mongoose.Schema(
       required: [true, 'La moneda del salario es obligatoria'],
     },
     status: { type: String, enum: ['Activo', 'Inactivo'], default: 'Activo' },
-    company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', required: true },
+    // La empresa dueña se toma siempre del token, nunca del body
+    company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', required: true, immutable: true },
   },
   { timestamps: true }
 );
+
+jobOfferSchema.index({ status: 1, createdAt: -1 });
+jobOfferSchema.index({ company: 1 });
+
+jobOfferSchema.set('toJSON', {
+  transform: (doc, ret) => {
+    delete ret.__v;
+    return ret;
+  },
+});
 
 module.exports = mongoose.model('JobOffer', jobOfferSchema);

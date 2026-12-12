@@ -1,48 +1,54 @@
-const express = require('express');
-const cors = require('cors');
-const swaggerUi = require('swagger-ui-express');
+let config;
+try {
+  config = require('./config/env');
+} catch (error) {
+  if (error.isConfigError) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  throw error;
+}
+
+const mongoose = require('mongoose');
+const logger = require('./utils/logger');
 const connectDB = require('./config/db');
-const swaggerSpec = require('./config/swagger');
-require('./config/env');
+const app = require('./app');
 
-// Importar middlewares
-const { errorHandler, notFound } = require('./middlewares/error.middleware');
+const start = async () => {
+  try {
+    await connectDB(config.MONGODB_URI);
+  } catch (error) {
+    logger.fatal({ err: error.message }, 'Error al conectar a MongoDB');
+    process.exit(1);
+  }
 
-const app = express();
+  const server = app.listen(config.PORT, () => {
+    logger.info(`Servidor corriendo en http://localhost:${config.PORT}`);
+  });
 
-// Conexión a la base de datos
-connectDB();
+  // Tiempos máximos para mitigar conexiones lentas (Slowloris) y peticiones colgadas
+  server.requestTimeout = 30 * 1000;
+  server.headersTimeout = 20 * 1000;
+  server.keepAliveTimeout = 5 * 1000;
 
-// Middlewares base
-app.use(cors());
-app.use(express.json());
+  const shutdown = (signal) => {
+    logger.info({ signal }, 'Cerrando servidor');
+    server.close(async () => {
+      await mongoose.connection.close();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+};
 
-// Documentacion Swagger
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-
-// Rutas (se descomentan conforme se desarrollan)
-app.use('/api/students', require('./routes/student.routes'));
-app.use('/api/companies', require('./routes/company.routes'));
-app.use('/api/job-offers', require('./routes/jobOffer.routes'));
-app.use('/api/applications', require('./routes/application.routes'));
-app.use('/api/admin', require('./routes/admin.routes'));
-
-// Ruta base
-
-app.get('/', (req, res) => {
-  res.json({ message: 'Bolsa de Empleo USTA API' });
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason }, 'Promesa rechazada sin manejar');
+});
+process.on('uncaughtException', (error) => {
+  logger.fatal({ err: error }, 'Excepción no controlada');
+  process.exit(1);
 });
 
-app.get('/favicon.ico', (req, res) => res.status(204).end());
-
-// Middlewares de manejo de errores (siempre al final)
-app.use(notFound);
-app.use(errorHandler);
-
-// Puerto
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Servidor corriendo en el puerto http://localhost:${PORT}`);
-});
-
-module.exports = app;
+start();

@@ -1,132 +1,102 @@
-
-
 const Company = require('../models/Company');
-const jwt = require('jsonwebtoken');
-const { JWT_SECRET, JWT_EXPIRES_IN } = require('../config/env');
+const HttpError = require('../utils/httpError');
+const { PRIVACY_POLICY_VERSION } = require('../config/env');
+const mailService = require('../services/mail.service');
+const { audit } = require('../services/audit.service');
+const {
+  assertPasswordPolicy,
+  simulatePasswordHash,
+  loginWithPassword,
+  startSession,
+  createEmailToken,
+} = require('../services/auth.service');
 
-//*generar token JWT el id y el rol() empresa)
-const generateToken = (id, role) => {
-    return jwt.sign({ id, role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+const REGISTER_RESPONSE = {
+  success: true,
+  message:
+    'Si los datos son válidos, recibirás un correo para confirmar tu cuenta. Luego un administrador revisará la empresa.',
 };
 
-//* Registrar una nueva empresa
+// POST /api/companies/register
+// El esquema solo admite campos de perfil: status, isVerified y similares se rechazan.
 const registerCompany = async (req, res) => {
-    try {
-        const {companyName, companyLogo, nit, email, password, phone, sector, city, website, companyDescription, companyType, companySize, isVerified } = req.body;
-        const existingCompany = await Company.findOne({ email });
-        if (existingCompany) {
-             return res.status(400).json({ message: 'El email ya está registrado' });
-        }
-        const company = await Company.create({companyName, companyLogo, nit, email, password, phone, sector, city, website, companyDescription, companyType, companySize, isVerified });
-        const token = generateToken(company._id, 'company');
-        res.status(201).json({ token, company });
+  const { password, acceptPrivacyPolicy: _accepted, ...profile } = req.body;
+  await assertPasswordPolicy(password, { email: profile.email, name: profile.companyName });
 
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-
-}
-
-//* Login de empresa
-const loginCompany = async (req, res) => {
-    try {
-        const { email, password } = req.body;
-        const company = await Company.findOne({ email });
-        if (!company) {
-            return res.status(401).json({ message: 'Credenciales incorrectas' });
-        }
-        const isMatch = await company.comparePassword(password);
-        if (!isMatch) {
-            return res.status(401).json({ message: 'Credenciales incorrectas' });
-        }
-        const token = generateToken(company._id, 'company');
-        res.json({ token, company });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-//* Obtener todas las empresas
-const getCompanies = async (req, res) => {
-     try {
-        const companies = await Company.find();
-        res.status(200).json({ companies });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-//* Obetener una empresa 
-const getCompanyProfile = async (req, res) => {
-    try {
-        const company = await Company.findById(req.user.id).select('-password');
-        if (!company) {
-            return res.status(404).json({ message: 'Empresa no encontrada' });
-        }
-        res.status(200).json({ company });
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
-};
-
-
-//* actualizar una empresa
-const updateCompanyProfile = async (req, res) => {
-  try {
-    const allowedFields = [
-      'companyName',
-      'companyLogo',
-      'phone',
-      'sector',
-      'city',
-      'website',
-      'companyDescription',
-      'companyType',
-      'companySize'
-    ];
-
-    const updates = {};
-
-    allowedFields.forEach(field => {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
-      }
-    });
-
-    const company = await Company.findByIdAndUpdate(
-      req.user.id,
-      updates,
-      {
-        returnDocument: 'after',
-        runValidators: true
-      }
-    ).select('-password');
-
-    if (!company) {
-      return res.status(404).json({
-        message: 'Empresa no encontrada'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Perfil de empresa actualizado correctamente',
-      company
-    });
-
-  } catch (error) {
-    res.status(500).json({
-      message: error.message
-    });
+  const existing = await Company.findOne({ $or: [{ email: profile.email }, { nit: profile.nit }] })
+    .select('email')
+    .lean();
+  if (existing) {
+    await simulatePasswordHash(password);
+    if (existing.email === profile.email) await mailService.sendAccountExistsEmail(profile.email);
+    audit(req, 'company.register', { result: 'failure', actorRole: 'company', metadata: { reason: 'duplicate' } });
+    return res.status(202).json(REGISTER_RESPONSE);
   }
+
+  let company;
+  try {
+    company = await Company.create({
+      ...profile,
+      password,
+      status: 'Pendiente',
+      isVerified: false,
+      privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+      privacyAcceptedAt: new Date(),
+    });
+  } catch (error) {
+    if (error.code === 11000) return res.status(202).json(REGISTER_RESPONSE);
+    throw error;
+  }
+
+  const token = await createEmailToken(company, 'company', 'verify');
+  await mailService.sendVerificationEmail(company.email, company.companyName, token);
+  audit(req, 'company.register', {
+    actorId: company._id,
+    actorRole: 'company',
+    targetType: 'company',
+    targetId: company._id,
+  });
+  return res.status(202).json(REGISTER_RESPONSE);
 };
 
+// POST /api/companies/login
+const loginCompany = async (req, res) => {
+  const { email, password } = req.body;
+  const company = await loginWithPassword({ Model: Company, role: 'company', email, password, req });
+  const csrfToken = await startSession(req, res, company, 'company');
+  res.status(200).json({ success: true, csrfToken, company });
+};
 
+// GET /api/companies/profile
+const getCompanyProfile = async (req, res) => {
+  const company = await Company.findById(req.user.id);
+  if (!company) throw new HttpError(404, 'Empresa no encontrada');
+  res.status(200).json({ success: true, company });
+};
+
+// PUT /api/companies/profile (campos en lista blanca por el esquema)
+const updateCompanyProfile = async (req, res) => {
+  const company = await Company.findByIdAndUpdate(req.user.id, req.body, {
+    returnDocument: 'after',
+    runValidators: true,
+  });
+  if (!company) throw new HttpError(404, 'Empresa no encontrada');
+
+  audit(req, 'company.profile_update', {
+    targetType: 'company',
+    targetId: company._id,
+    metadata: { fields: Object.keys(req.body) },
+  });
+  res.status(200).json({
+    success: true,
+    message: 'Perfil de empresa actualizado correctamente',
+    company,
+  });
+};
 
 module.exports = {
   registerCompany,
   loginCompany,
-  getCompanies,
   getCompanyProfile,
-  updateCompanyProfile
+  updateCompanyProfile,
 };

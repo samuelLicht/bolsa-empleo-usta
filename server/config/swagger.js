@@ -7,20 +7,27 @@ const swaggerOptions = {
     info: {
       title: 'Bolsa de Empleo USTA API',
       version: '1.0.0',
-      description: 'Documentacion de endpoints para estudiantes y empresas.',
+      description: 'Documentación de endpoints. Solo disponible fuera de producción (ENABLE_API_DOCS=true).',
     },
     servers: [
       {
-        url: 'http://localhost:3000',
+        url: `http://localhost:${process.env.PORT || 3000}`,
         description: 'Servidor local',
       },
     ],
     components: {
       securitySchemes: {
-        bearerAuth: {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
+        // La sesión viaja en una cookie HttpOnly emitida por los endpoints de login
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'access_token',
+        },
+        // Token obtenido en GET /api/auth/csrf, obligatorio en POST/PUT/PATCH/DELETE
+        csrfToken: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-CSRF-Token',
         },
       },
     },

@@ -1,21 +1,30 @@
 const express = require('express');
 const router = express.Router();
-const {
-  createJobOffer,
-  updateJobOffer,
-  deleteJobOffer,
-} = require('../controllers/jobOffer.controller');
-const { verifyToken: protect } = require('../middlewares/auth.middleware');
+const { createJobOffer, updateJobOffer, deleteJobOffer } = require('../controllers/jobOffer.controller');
+const { protect, requireApprovedCompany } = require('../middlewares/auth.middleware');
 const { verifyRole } = require('../middlewares/role.middleware');
+const { validate } = require('../middlewares/validate.middleware');
+const { idParams } = require('../validators/common');
+const schemas = require('../validators/jobOffer.schemas');
+
+const approvedCompany = [protect, verifyRole('company'), requireApprovedCompany];
+
+/**
+ * @swagger
+ * tags:
+ *   name: JobOffers
+ *   description: Gestión de ofertas laborales (solo empresas aprobadas)
+ */
 
 /**
  * @swagger
  * /api/job-offers:
  *   post:
- *     summary: Publicar una oferta laboral
+ *     summary: Crear una oferta laboral
  *     tags: [JobOffers]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
@@ -24,44 +33,29 @@ const { verifyRole } = require('../middlewares/role.middleware');
  *             $ref: '#/components/schemas/JobOfferCreate'
  *     responses:
  *       201:
- *         description: Oferta de trabajo creada correctamente
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 message:
- *                   type: string
- *                   example: Oferta de trabajo creada correctamente
- *                 jobOffer:
- *                   $ref: '#/components/schemas/JobOffer'
- *       401:
- *         description: Token no proporcionado, invalido o expirado
+ *         description: Oferta creada
+ *       400:
+ *         description: Datos inválidos
  *       403:
- *         description: El usuario autenticado no tiene rol de empresa
- *       500:
- *         description: Error del servidor
+ *         description: Empresa no aprobada o sin permisos
  */
-router.post('/', protect, verifyRole('company'), createJobOffer);
+router.post('/', ...approvedCompany, validate({ body: schemas.createBody }), createJobOffer);
 
 /**
  * @swagger
  * /api/job-offers/{id}:
  *   put:
- *     summary: Editar una oferta laboral
+ *     summary: Actualizar una oferta propia
  *     tags: [JobOffers]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
  *           type: string
- *         description: ID de la oferta laboral
  *     requestBody:
  *       required: true
  *       content:
@@ -70,69 +64,32 @@ router.post('/', protect, verifyRole('company'), createJobOffer);
  *             $ref: '#/components/schemas/JobOfferUpdate'
  *     responses:
  *       200:
- *         description: Oferta actualizada correctamente
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 message:
- *                   type: string
- *                   example: Oferta actualizada correctamente
- *                 jobOffer:
- *                   $ref: '#/components/schemas/JobOffer'
- *       401:
- *         description: Token no proporcionado, invalido o expirado
+ *         description: Oferta actualizada
  *       403:
- *         description: No tienes permisos para editar esta oferta
+ *         description: La oferta no pertenece a la empresa
  *       404:
  *         description: Oferta no encontrada
- *       500:
- *         description: Error del servidor
- */
-router.put('/:id', protect, verifyRole('company'), updateJobOffer);
-
-/**
- * @swagger
- * /api/job-offers/{id}:
  *   delete:
- *     summary: Eliminar una oferta laboral
+ *     summary: Eliminar una oferta propia
  *     tags: [JobOffers]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     parameters:
  *       - in: path
  *         name: id
  *         required: true
  *         schema:
  *           type: string
- *         description: ID de la oferta laboral
  *     responses:
  *       200:
- *         description: Oferta eliminada correctamente
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 message:
- *                   type: string
- *                   example: Oferta eliminada correctamente
- *       401:
- *         description: Token no proporcionado, invalido o expirado
+ *         description: Oferta eliminada
  *       403:
- *         description: No tienes permisos para eliminar esta oferta
+ *         description: La oferta no pertenece a la empresa
  *       404:
  *         description: Oferta no encontrada
- *       500:
- *         description: Error del servidor
  */
-router.delete('/:id', protect, verifyRole('company'), deleteJobOffer);
+router.put('/:id', ...approvedCompany, validate({ params: idParams, body: schemas.updateBody }), updateJobOffer);
+router.delete('/:id', ...approvedCompany, validate({ params: idParams }), deleteJobOffer);
 
 module.exports = router;

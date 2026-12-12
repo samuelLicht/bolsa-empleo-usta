@@ -1,17 +1,28 @@
 const express = require('express');
 const router = express.Router();
-const { registerCompany, loginCompany, getCompanyProfile,  updateCompanyProfile} = require('../controllers/company.controller');
-const { verifyToken: protect } = require('../middlewares/auth.middleware');
+const company = require('../controllers/company.controller');
+const { protect } = require('../middlewares/auth.middleware');
 const { verifyRole } = require('../middlewares/role.middleware');
+const { validate } = require('../middlewares/validate.middleware');
+const { loginLimiter, loginIpLimiter, registerLimiter } = require('../middlewares/rateLimit.middleware');
+const { loginBody } = require('../validators/auth.schemas');
+const schemas = require('../validators/company.schemas');
 
+/**
+ * @swagger
+ * tags:
+ *   name: Companies
+ *   description: Endpoints para empresas
+ */
 
-//*Rutas públicas 
 /**
  * @swagger
  * /api/companies/register:
  *   post:
- *     summary: Registrar una empresa
+ *     summary: Registrar empresa (queda Pendiente hasta verificar el correo y la aprobación del administrador)
  *     tags: [Companies]
+ *     security:
+ *       - csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
@@ -19,25 +30,21 @@ const { verifyRole } = require('../middlewares/role.middleware');
  *           schema:
  *             $ref: '#/components/schemas/CompanyRegister'
  *     responses:
- *       201:
- *         description: Empresa registrada correctamente
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/CompanyAuthResponse'
+ *       202:
+ *         description: Solicitud recibida (respuesta genérica)
  *       400:
- *         description: El email ya esta registrado
- *       500:
- *         description: Error del servidor
+ *         description: Datos inválidos
  */
-router.post('/register', registerCompany);
+router.post('/register', registerLimiter, validate({ body: schemas.registerBody }), company.registerCompany);
 
 /**
  * @swagger
  * /api/companies/login:
  *   post:
- *     summary: Iniciar sesion como empresa
+ *     summary: Iniciar sesión de empresa (la sesión se entrega en cookies HttpOnly)
  *     tags: [Companies]
+ *     security:
+ *       - csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
@@ -46,55 +53,35 @@ router.post('/register', registerCompany);
  *             $ref: '#/components/schemas/CompanyLogin'
  *     responses:
  *       200:
- *         description: Login correcto
+ *         description: Login exitoso
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/CompanyAuthResponse'
  *       401:
  *         description: Credenciales incorrectas
- *       500:
- *         description: Error del servidor
+ *       403:
+ *         description: Correo sin verificar, empresa rechazada o suspendida
  */
-router.post('/login', loginCompany);
+router.post('/login', loginIpLimiter, loginLimiter, validate({ body: loginBody }), company.loginCompany);
 
 /**
  * @swagger
  * /api/companies/profile:
  *   get:
- *     summary: Ver perfil de la empresa autenticada
+ *     summary: Obtener perfil de la empresa autenticada
  *     tags: [Companies]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
  *     responses:
  *       200:
- *         description: Perfil de empresa obtenido correctamente
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 company:
- *                   $ref: '#/components/schemas/Company'
- *       401:
- *         description: Token no proporcionado, invalido o expirado
- *       403:
- *         description: El usuario autenticado no tiene rol de empresa
- *       404:
- *         description: Empresa no encontrada
- *       500:
- *         description: Error del servidor
- */
-router.get('/profile', protect, verifyRole('company'), getCompanyProfile);
-
-/**
- * @swagger
- * /api/companies/profile:
+ *         description: Perfil de la empresa
  *   put:
- *     summary: Editar perfil de la empresa autenticada
+ *     summary: Actualizar perfil de la empresa autenticada
  *     tags: [Companies]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
@@ -103,29 +90,17 @@ router.get('/profile', protect, verifyRole('company'), getCompanyProfile);
  *             $ref: '#/components/schemas/CompanyUpdateProfile'
  *     responses:
  *       200:
- *         description: Perfil de empresa actualizado correctamente
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 message:
- *                   type: string
- *                   example: Perfil de empresa actualizado correctamente
- *                 company:
- *                   $ref: '#/components/schemas/Company'
- *       401:
- *         description: Token no proporcionado, invalido o expirado
- *       403:
- *         description: El usuario autenticado no tiene rol de empresa
- *       404:
- *         description: Empresa no encontrada
- *       500:
- *         description: Error del servidor
+ *         description: Perfil actualizado
+ *       400:
+ *         description: Datos inválidos
  */
-router.put('/profile', protect, verifyRole('company'), updateCompanyProfile);
+router.get('/profile', protect, verifyRole('company'), company.getCompanyProfile);
+router.put(
+  '/profile',
+  protect,
+  verifyRole('company'),
+  validate({ body: schemas.updateProfileBody }),
+  company.updateCompanyProfile
+);
 
 module.exports = router;

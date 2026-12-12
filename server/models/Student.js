@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const accountSecurity = require('./plugins/accountSecurity');
 
 /**
  * @swagger
@@ -94,6 +94,7 @@ const studentSchema = new mongoose.Schema(
       type: String,
       required: [true, 'El nombre es obligatorio'],
       trim: true,
+      maxlength: 100,
     },
     email: {
       type: String,
@@ -101,32 +102,25 @@ const studentSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-    },
-    password: {
-      type: String,
-      required: [true, 'La contraseña es obligatoria'],
-      minlength: [6, 'La contraseña debe tener mínimo 6 caracteres'],
+      maxlength: 254,
     },
     birthDate: { type: Date },
-    photo: { type: String, default: null },
-    career: { type: String, trim: true },
+    photo: { type: String, default: null, maxlength: 2048 },
+    career: { type: String, trim: true, maxlength: 120 },
     semester: { type: Number, min: 1, max: 10 },
     skills: { type: [String], default: [] },
-    description: { type: String, trim: true },
-    cvLink: { type: String, default: null },
+    description: { type: String, trim: true, maxlength: 2000 },
+    cvLink: { type: String, default: null, maxlength: 2048 },
+    // Solo un administrador puede cambiar el estado de la cuenta
+    status: { type: String, enum: ['Activo', 'Suspendido'], default: 'Activo' },
+    // Evidencia de autorización de tratamiento de datos (Ley 1581 de 2012)
+    privacyPolicyVersion: { type: String },
+    privacyAcceptedAt: { type: Date },
   },
   { timestamps: true }
 );
 
-// Hashear contraseña antes de guardar
-studentSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
-  this.password = await bcrypt.hash(this.password, 10);
-});
-
-// Comparar contraseñas
-studentSchema.methods.comparePassword = async function (password) {
-  return await bcrypt.compare(password, this.password);
-};
+// Contraseña (Argon2id), verificación de correo, bloqueo por intentos y revocación de sesiones
+studentSchema.plugin(accountSecurity);
 
 module.exports = mongoose.model('Student', studentSchema);
