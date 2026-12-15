@@ -1,12 +1,15 @@
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const { ADMIN_STATUSES } = require('../constants/enums');
+const accountSecurity = require('./plugins/accountSecurity');
 
+// Los administradores solo se crean con el script `npm run create-admin`
 const adminSchema = new mongoose.Schema(
   {
     name: {
       type: String,
       required: [true, 'El nombre es obligatorio'],
       trim: true,
+      maxlength: 100,
     },
     email: {
       type: String,
@@ -14,25 +17,18 @@ const adminSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      maxlength: 254,
     },
-    password: {
-      type: String,
-      required: [true, 'La contraseña es obligatoria'],
-      minlength: [6, 'La contraseña debe tener mínimo 6 caracteres'],
-    },
+    status: { type: String, enum: ADMIN_STATUSES, default: 'Activo' },
+    // Secreto TOTP cifrado con AES-256-GCM (DATA_ENCRYPTION_KEY)
+    mfaSecret: { type: String, select: false },
+    mfaEnabled: { type: Boolean, default: false },
+    // Último paso TOTP usado: impide reutilizar el mismo código
+    mfaLastUsedStep: { type: Number, select: false },
   },
   { timestamps: true }
 );
 
-// Hashear contraseña antes de guardar
-adminSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
-  this.password = await bcrypt.hash(this.password, 10);
-});
-
-// Comparar contraseñas
-adminSchema.methods.comparePassword = async function (password) {
-  return await bcrypt.compare(password, this.password);
-};
+adminSchema.plugin(accountSecurity);
 
 module.exports = mongoose.model('Admin', adminSchema);

@@ -1,19 +1,24 @@
-// Verificar rol del usuario autenticado
+const { audit } = require('../services/audit.service');
+
+// Verificar rol del usuario autenticado (denegar por defecto)
 const verifyRole = (...roles) => {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(401).json({ 
-        message: 'Acceso denegado. No autenticado' 
-      });
+      return res.status(401).json({ success: false, message: 'No autenticado' });
     }
 
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ 
-        message: 'Acceso denegado. No tienes permisos para esta acción' 
+      audit(req, 'access.forbidden_role', {
+        result: 'denied',
+        metadata: { path: req.originalUrl.slice(0, 200), method: req.method, required: roles },
+      });
+      return res.status(403).json({
+        success: false,
+        message: 'Acceso denegado. No tienes permisos para esta acción',
       });
     }
 
-    next();
+    return next();
   };
 };
 

@@ -1,8 +1,20 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, getProfile, updateProfile, getJobs, applyToJob, getApplicationHistory } = require('../controllers/student.controller');
-const { verifyToken: protect } = require('../middlewares/auth.middleware');
+const student = require('../controllers/student.controller');
+const { protect } = require('../middlewares/auth.middleware');
 const { verifyRole } = require('../middlewares/role.middleware');
+const { validate } = require('../middlewares/validate.middleware');
+const { loginLimiter, loginIpLimiter, registerLimiter } = require('../middlewares/rateLimit.middleware');
+const { loginBody } = require('../validators/auth.schemas');
+const { idParams } = require('../validators/common');
+const { deprecated } = require('../middlewares/deprecation.middleware');
+const { listActiveJobOffers } = require('../controllers/jobOffer.controller');
+const { applyToJob, listMyApplications, withdrawApplication } = require('../controllers/application.controller');
+const schemas = require('../validators/student.schemas');
+const jobOfferSchemas = require('../validators/jobOffer.schemas');
+const applicationSchemas = require('../validators/application.schemas');
+
+const onlyStudents = [protect, verifyRole('student')];
 
 /**
  * @swagger
@@ -15,41 +27,46 @@ const { verifyRole } = require('../middlewares/role.middleware');
  * @swagger
  * /api/students/register:
  *   post:
- *     summary: Registrar un estudiante
+ *     summary: Registrar estudiante (solo correo institucional; requiere verificar el correo)
  *     tags: [Students]
+ *     security:
+ *       - csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [name, email, password]
+ *             required: [name, email, password, acceptPrivacyPolicy]
  *             properties:
  *               name:
  *                 type: string
- *                 example: Juan Pérez
+ *                 example: Juan Perez
  *               email:
  *                 type: string
  *                 example: juan.perez@usta.edu.co
  *               password:
  *                 type: string
- *                 example: "123456"
+ *                 minLength: 12
+ *               acceptPrivacyPolicy:
+ *                 type: boolean
+ *                 example: true
  *     responses:
- *       201:
- *         description: Estudiante registrado correctamente
+ *       202:
+ *         description: Solicitud recibida (respuesta genérica)
  *       400:
- *         description: El email ya está registrado
- *       500:
- *         description: Error del servidor
+ *         description: Datos inválidos
  */
-router.post('/register', register);
+router.post('/register', registerLimiter, validate({ body: schemas.registerBody }), student.register);
 
 /**
  * @swagger
  * /api/students/login:
  *   post:
- *     summary: Iniciar sesión como estudiante
+ *     summary: Iniciar sesión como estudiante (la sesión se entrega en cookies HttpOnly)
  *     tags: [Students]
+ *     security:
+ *       - csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
@@ -60,185 +77,142 @@ router.post('/register', register);
  *             properties:
  *               email:
  *                 type: string
- *                 example: juan.perez@usta.edu.co
  *               password:
  *                 type: string
- *                 example: "123456"
  *     responses:
  *       200:
- *         description: Login correcto, devuelve token JWT
+ *         description: "Login correcto: data contiene csrfToken, role y user (perfil)"
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/AuthSession'
  *       401:
  *         description: Credenciales incorrectas
- *       500:
- *         description: Error del servidor
+ *       403:
+ *         description: Correo sin verificar o cuenta suspendida
  */
-router.post('/login', login);
+router.post('/login', loginIpLimiter, loginLimiter, validate({ body: loginBody }), student.login);
 
 /**
  * @swagger
  * /api/students/profile:
  *   get:
- *     summary: Ver perfil del estudiante autenticado
+ *     summary: Obtener perfil del estudiante autenticado
  *     tags: [Students]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
  *     responses:
  *       200:
- *         description: Perfil obtenido correctamente
- *       401:
- *         description: Token no proporcionado o inválido
- *       403:
- *         description: No tienes rol de estudiante
- *       404:
- *         description: Estudiante no encontrado
- *       500:
- *         description: Error del servidor
- */
-router.get('/profile', protect, verifyRole('student'), getProfile);
-
-/**
- * @swagger
- * /api/students/profile:
+ *         description: Perfil del estudiante
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   $ref: '#/components/schemas/Student'
  *   put:
- *     summary: Editar perfil del estudiante autenticado
+ *     summary: Actualizar perfil del estudiante autenticado
  *     tags: [Students]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
- *             type: object
- *             properties:
- *               name:
- *                 type: string
- *               career:
- *                 type: string
- *               semester:
- *                 type: number
- *               skills:
- *                 type: array
- *                 items:
- *                   type: string
- *               description:
- *                 type: string
- *               cvLink:
- *                 type: string
+ *             $ref: '#/components/schemas/StudentUpdateProfile'
  *     responses:
  *       200:
- *         description: Perfil actualizado correctamente
- *       401:
- *         description: Token no proporcionado o inválido
- *       403:
- *         description: No tienes rol de estudiante
- *       404:
- *         description: Estudiante no encontrado
- *       500:
- *         description: Error del servidor
+ *         description: Perfil actualizado
+ *       400:
+ *         description: Datos inválidos
  */
-router.put('/profile', protect, verifyRole('student'), updateProfile);
+router.get('/profile', ...onlyStudents, student.getProfile);
+router.put('/profile', ...onlyStudents, validate({ body: schemas.updateProfileBody }), student.updateProfile);
 
 /**
  * @swagger
  * /api/students/jobs:
  *   get:
- *     summary: Ver ofertas de trabajo activas con filtros opcionales
+ *     deprecated: true
+ *     summary: "Alias de GET /api/job-offers (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: location
- *         schema:
- *           type: string
- *         description: Filtrar por ciudad
- *       - in: query
- *         name: modality
- *         schema:
- *           type: string
- *           enum: [Presencial, Remoto, Hibrido]
- *         description: Filtrar por modalidad
- *       - in: query
- *         name: contractType
- *         schema:
- *           type: string
- *           enum: [Tiempo completo, Medio tiempo, Contrato temporal]
- *         description: Filtrar por tipo de contrato
- *       - in: query
- *         name: salaryCurrency
- *         schema:
- *           type: string
- *           enum: [COP, USD, EUR]
- *         description: Filtrar por moneda del salario
+ *       - cookieAuth: []
  *     responses:
  *       200:
- *         description: Lista de ofertas activas
- *       401:
- *         description: Token no proporcionado o inválido
- *       403:
- *         description: No tienes rol de estudiante
- *       500:
- *         description: Error del servidor
- */
-router.get('/jobs', protect, verifyRole('student'), getJobs);
-
-/**
- * @swagger
+ *         description: Igual que GET /api/job-offers
  * /api/students/apply:
  *   post:
- *     summary: Aplicar a una oferta de trabajo
+ *     deprecated: true
+ *     summary: "Alias de POST /api/applications (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [jobOfferId]
- *             properties:
- *               jobOfferId:
- *                 type: string
- *                 example: 65f1a7c6e4b0a2f3c4d5e6f7
- *               coverLetter:
- *                 type: string
- *                 example: Me interesa esta oferta porque...
+ *       - cookieAuth: []
+ *         csrfToken: []
  *     responses:
  *       201:
- *         description: Aplicación creada correctamente
- *       400:
- *         description: Ya aplicaste a esta oferta o la oferta no está disponible
- *       401:
- *         description: Token no proporcionado o inválido
- *       403:
- *         description: No tienes rol de estudiante
- *       404:
- *         description: Oferta no encontrada
- *       500:
- *         description: Error del servidor
- */
-router.post('/apply', protect, verifyRole('student'), applyToJob);
-
-/**
- * @swagger
+ *         description: Igual que POST /api/applications
  * /api/students/history:
  *   get:
- *     summary: Ver historial de aplicaciones del estudiante autenticado
+ *     deprecated: true
+ *     summary: "Alias de GET /api/applications/mine (usar la ruta nueva)"
  *     tags: [Students]
  *     security:
- *       - bearerAuth: []
+ *       - cookieAuth: []
  *     responses:
  *       200:
- *         description: Historial de aplicaciones obtenido correctamente
- *       401:
- *         description: Token no proporcionado o inválido
- *       403:
- *         description: No tienes rol de estudiante
- *       500:
- *         description: Error del servidor
+ *         description: Igual que GET /api/applications/mine
+ * /api/students/applications/{id}:
+ *   delete:
+ *     deprecated: true
+ *     summary: "Alias de PATCH /api/applications/{id}/withdraw (usar la ruta nueva)"
+ *     tags: [Students]
+ *     security:
+ *       - cookieAuth: []
+ *         csrfToken: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Igual que PATCH /api/applications/{id}/withdraw
  */
-router.get('/history', protect, verifyRole('student'), getApplicationHistory);
+// Rutas antiguas: siguen funcionando como alias y responden con las cabeceras Deprecation y Link
+router.get(
+  '/jobs',
+  deprecated('/api/job-offers'),
+  ...onlyStudents,
+  validate({ query: jobOfferSchemas.listQuery }),
+  listActiveJobOffers
+);
+router.post(
+  '/apply',
+  deprecated('/api/applications'),
+  ...onlyStudents,
+  validate({ body: applicationSchemas.applyBody }),
+  applyToJob
+);
+router.get(
+  '/history',
+  deprecated('/api/applications/mine'),
+  ...onlyStudents,
+  validate({ query: applicationSchemas.mineQuery }),
+  listMyApplications
+);
+router.delete(
+  '/applications/:id',
+  deprecated((req) => `/api/applications/${encodeURIComponent(req.params.id)}/withdraw`),
+  ...onlyStudents,
+  validate({ params: idParams }),
+  withdrawApplication
+);
 
 module.exports = router;

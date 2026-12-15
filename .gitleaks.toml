@@ -1,0 +1,20 @@
+title = "Configuración de gitleaks"
+
+[extend]
+useDefault = true
+
+# Solo se ignoran los valores ficticios conocidos de los tests y de
+# .env.example. Cualquier otro secreto se detecta, también dentro de
+# server/tests/ o en .env.example.
+[allowlist]
+description = "Valores de prueba y de plantilla conocidos"
+regexes = [
+  # Secretos de entorno de prueba (setupEnv.js) y marcadores de .env.example
+  '''^test-[a-z]+-secret-''',
+  '''^cambia_este_valor''',
+  # Contraseñas de prueba de los tests
+  '''^(Clave|Nueva-Clave|Otra-Clave|Clave-Incorrecta|Incorrecta)-''',
+  '''^[a-z]+-clave-20[0-9]{2}$''',
+  # JWT con algoritmo "none", usado para probar que se rechaza
+  '''^eyJhbGciOiJub25lIn0\.''',
+]
